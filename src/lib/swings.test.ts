@@ -10,6 +10,7 @@ import {
   eventsConnect,
   formatTierMix,
   haversineKm,
+  levelShortLabel,
   levelGroup,
   parseScopeKey,
   scopeKey,
@@ -399,5 +400,29 @@ describe('formatTierMix', () => {
     );
     expect(formatTierMix(['ATP 250', 'Grand Slam'])).toBe('GS + ATP250');
     expect(formatTierMix(['Challenger'])).toBe('CH');
+  });
+});
+
+describe('levelShortLabel', () => {
+  it.each([
+    ['Grand Slam', 'GS'],
+    ['Grand Slam Qualifying', 'GSQ'],
+    ['ATP Finals', 'Finals'],
+    ['ATP 1000', '1000'],
+    ['ATP 500', '500'],
+    ['ATP 250', '250'],
+    ['Challenger 175', 'C175'],
+    ['Challenger 125', 'C125'],
+    ['Challenger 100', 'C100'],
+    ['Challenger 80', 'C80'],
+    ['Challenger 75', 'C75'],
+    ['Challenger 50', 'C50'],
+    ['Challenger', 'CH'],
+    ['ITF M25', 'M25'],
+    ['ITF M15', 'M15'],
+    ['ITF World Tennis Tour', 'ITF'],
+    ['ATP Event', 'ATP'],
+  ])('%s is "%s"', (level, label) => {
+    expect(levelShortLabel(level)).toBe(label);
   });
 });

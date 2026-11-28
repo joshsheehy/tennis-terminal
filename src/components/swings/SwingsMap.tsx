@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Map as MapLibreMap, Marker as MapLibreMarker, Popup as MapLibrePopup } from 'maplibre-gl';
 import type { SwingMapEvent, SwingMapSwing } from '@/lib/swings-page-data';
 import type { CandidateTier } from '@/lib/swing-builder';
+import { levelRank, levelShortLabel } from '@/lib/swings';
 
 // Route lines use the brand green so a swing reads as "your trip".
 const ROUTE = '#3CB043';
@@ -475,6 +476,8 @@ export default function SwingsMap({
       popupHtml?: string;
       onClick?: () => void;
       onPopupOpen?: (element: HTMLElement) => void;
+      /** Which dot sits on top where two share a spot. */
+      zIndex?: number;
     } = {}
   ) {
     const maplibregl = mlRef.current;
@@ -484,6 +487,7 @@ export default function SwingsMap({
     const element = document.createElement('div');
     element.className = 'swing-dot-icon';
     element.innerHTML = html;
+    if (options.zIndex != null) element.style.zIndex = String(options.zIndex);
 
     const marker = new maplibregl.Marker({ element, anchor: 'center' })
       .setLngLat([lng, lat])
@@ -575,7 +579,7 @@ export default function SwingsMap({
   }
 
   // Build mode: numbered chain stops joined by a dashed brand-green arc, plus
-  // tier-colored, tappable candidate dots. Nothing else is drawn, which keeps
+  // tier-colored, tappable candidate dots labelled with their level. Nothing else is drawn, which keeps
   // the map uncluttered.
   function drawBuilder() {
     setRoutes(
@@ -596,7 +600,7 @@ export default function SwingsMap({
           event.latitude,
           event.longitude,
           `<div class="swing-dot" style="--dot:${event.statusColor ?? ROUTE};--dot-text:#ffffff;width:30px;height:30px">${event.chainPos}</div>`,
-          { popupHtml: popupHtml(event) }
+          { popupHtml: popupHtml(event), zIndex: 200 }
         );
       } else {
         const color = event.tier ? TIER_COLOR[event.tier] : ROUTE;
@@ -605,8 +609,10 @@ export default function SwingsMap({
         addMarker(
           event.latitude,
           event.longitude,
-          `<div class="cand-dot" style="--dot:${color}">${event.week}</div>`,
+          `<div class="cand-dot" style="--dot:${color}">${levelShortLabel(event.level)}</div>`,
           {
+            // Bigger events stay on top.
+            zIndex: levelRank(event.level),
             popupHtml: popupHtml(event, !event.addLocked),
             onPopupOpen: (element) => {
               element.querySelector('.swing-popup__add')?.addEventListener('click', () => {

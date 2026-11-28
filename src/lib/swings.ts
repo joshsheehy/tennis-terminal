@@ -75,6 +75,22 @@ export function levelRank(level: string): number {
   return 0;
 }
 
+/**
+ * The level in a few characters, for a map dot. ATP events go by their number
+ * (250); Challengers take a C (C100).
+ */
+export function levelShortLabel(level: string): string {
+  const l = level.trim().toLowerCase();
+  if (l.includes('grand slam')) return l.includes('qualifying') ? 'GSQ' : 'GS';
+  if (l.includes('finals')) return 'Finals';
+  const itf = l.match(/m\s?(15|25)/);
+  if (itf) return `M${itf[1]}`;
+  if (l.startsWith('itf')) return 'ITF';
+  const points = l.match(/(atp|challenger)\s*(\d+)/);
+  if (points) return points[1] === 'challenger' ? `C${points[2]}` : points[2];
+  return l.startsWith('challenger') ? 'CH' : 'ATP';
+}
+
 /** Canonical, order-stable key for a set of groups, e.g. "atp+challenger". */
 export function scopeKey(groups: readonly LevelGroup[]): string {
   return ALL_LEVEL_GROUPS.filter((g) => groups.includes(g)).join('+');
