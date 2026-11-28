@@ -119,10 +119,9 @@ const HEALTH_CHECKS = new Set(['B1', 'B5', 'B6', 'E1', 'D1', 'D3', 'D4', 'D5', '
 
 // Pipelines with a known cadence, and how long silence is tolerated before it is suspicious.
 // Each is skipped quietly if its table does not exist in this database.
-const FRESHNESS = [
-  // groupBy: each source is judged on its own, so one dead feed is not hidden by the others still writing.
-  { name: 'Public entry-list sync', table: 'entry_list_source_status', column: 'last_checked_at', groupBy: 'source_key', maxHours: 48, cadence: 'hourly' },
-]
+// Shape: { name, table, column, maxHours, cadence, groupBy? }. With groupBy each source is judged on
+// its own, so one dead feed is not hidden by the others still writing.
+const FRESHNESS = []
 
 // Scheduled workflows that keep the data fresh, and how long without a successful scheduled run is
 // too long. GitHub starts scheduled runs late (up to a few hours), so these are generous.
@@ -131,7 +130,6 @@ const SCHEDULED_JOBS = [
   { file: 'data-sync.yml', name: 'Nightly data sync', cadence: 'daily', maxHours: 50 },
   { file: 'official-calendar-sync.yml', name: 'Official calendar sync', cadence: 'daily', maxHours: 50 },
   { file: 'deadline-alerts.yml', name: 'Deadline alerts', cadence: 'hourly', maxHours: 6 },
-  { file: 'public-entry-list-sync.yml', name: 'Entry list sync', cadence: 'hourly', maxHours: 6 },
 ]
 
 const SLOW_MS = 8000
@@ -1087,7 +1085,6 @@ async function runChecks(client, rows) {
   await check('D1', 'Core page health', async () => {
     const pages = [
       ['/', 2000], ['/cuts', 2000], ['/schedule', 2000], ['/alerts', 2000],
-      ['/lists', 2000],
       ['/ds', 2000], ['/sitemap.xml', 50], ['/robots.txt', 20],
     ]
     const out = []

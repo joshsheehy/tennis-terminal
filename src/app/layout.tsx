@@ -35,7 +35,6 @@ export const metadata: Metadata = {
     'ATP Tour schedule',
     'Challenger Tour schedule',
     'ITF World Tennis Tour',
-    'tournament entry list',
     'main draw cutoff',
     'qualifying cutoff',
     'tennis swing planner',

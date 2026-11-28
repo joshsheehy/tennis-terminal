@@ -20,11 +20,6 @@ const eslintConfig = [
       'coverage/**',
       'test-results/**',
       'playwright-report/**',
-      // Captured evidence from other sites — HTML, JSON and, in the USTA case,
-      // a minified webpack bundle with moment.js inside it. Linting a file we
-      // did not write and will never edit produced 658 warnings and 6 errors,
-      // which failed CI on every push.
-      'research/**',
       // MapLibre's own worker bundle, copied in at build time by
       // scripts/copy-maplibre-worker.mjs. Minified vendor code we never edit.
       'public/maplibre/**',
