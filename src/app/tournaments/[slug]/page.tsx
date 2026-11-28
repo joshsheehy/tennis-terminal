@@ -346,7 +346,7 @@ function CutoffTable({
         } else if (isChallenger && eventType === 'doubles') {
           // Alternate teams who got in are ranked by combined ranking too. Show the lowest one beneath the
           // Adv / on-site cuts when it falls below both.
-          const afterAlt = cutoff.last_alternate_rank;
+          const afterAlt = cutoff.after_alt_rank ?? cutoff.last_alternate_rank;
           const floor = Math.max(
             cutoff.challenger_doubles_advanced_cut_rank ?? 0,
             cutoff.challenger_doubles_onsite_cut_rank ?? 0,
@@ -364,7 +364,7 @@ function CutoffTable({
         } else if ((cutoff.byes_count ?? 0) > 0) {
           // The sheet still names a lowest acceptance, but the draw had open places: everyone who
           // entered got in, so nobody was cut. Lead with that and keep the rank as the floor.
-          const lowest = cutoff.last_alternate_rank ?? cutoff.last_direct_acceptance_rank;
+          const lowest = cutoff.after_alt_rank ?? cutoff.last_alternate_rank ?? cutoff.last_direct_acceptance_rank;
           cutDisplay = (
             <>
               <span className="cut-value">{byesText(cutoff.byes_count ?? 0)}</span>
@@ -380,12 +380,12 @@ function CutoffTable({
               <div className="cut-sub cut-sub--after-alt">Unranked after alts</div>
             </>
           );
-        } else if (cutoff.last_alternate_rank != null) {
+        } else if (cutoff.after_alt_rank != null || cutoff.last_alternate_rank != null) {
           // The cut stays the headline, tagged as the last direct acceptance. When alternates got in below it,
           // the lowest-ranked of them (ranked on the list in effect the day before the draw) is the cut after
           // alternates, shown larger beneath. An alternate who climbed above the cut changes nothing.
           const direct = cutoff.last_direct_acceptance_rank;
-          const afterAlt = cutoff.last_alternate_rank;
+          const afterAlt = (cutoff.after_alt_rank ?? cutoff.last_alternate_rank) as number;
           const showAfter = direct != null && afterAlt > direct;
           cutDisplay = (
             <>

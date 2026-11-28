@@ -29,9 +29,9 @@ export function ensureByesColumn(): Promise<void> {
     const found = await pool.query(
       `select column_name from information_schema.columns
        where table_schema = 'public' and table_name = 'cutoff_snapshots'
-         and column_name in ('byes_count', 'alt_unranked', 'alt_best_rank', 'alt_lowest_rank')`
+         and column_name in ('byes_count', 'alt_unranked', 'alt_best_rank', 'alt_lowest_rank', 'after_alt_rank')`
     );
-    if (found.rowCount !== 4) {
+    if (found.rowCount !== 5) {
       await pool.query('alter table cutoff_snapshots add column if not exists byes_count int');
       // True when an alternate who got into the draw has no singles ranking (a doubles specialist), so the
       // cut after alternates is "unranked" rather than a number.
@@ -40,6 +40,9 @@ export function ensureByesColumn(): Promise<void> {
       // cut after alts only when the lowest alt ranks below the last direct acceptance).
       await pool.query('alter table cutoff_snapshots add column if not exists alt_best_rank int');
       await pool.query('alter table cutoff_snapshots add column if not exists alt_lowest_rank int');
+      // The computed "N after alts" line. Display only: last_alternate_rank stays reserved for a hand-sourced
+      // real cut, which the schedule and planning tools use as THE cut.
+      await pool.query('alter table cutoff_snapshots add column if not exists after_alt_rank int');
     }
   })().catch((error) => {
     byesColumn = null; // retry on the next call rather than caching a failure
@@ -316,6 +319,7 @@ export async function getCutoffSnapshotsForEditionIds(
       byes_count,
       alt_unranked,
       alt_best_rank,
+      after_alt_rank,
       alt_lowest_rank,
       created_at,
       updated_at

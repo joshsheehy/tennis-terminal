@@ -50,13 +50,14 @@ type SnapshotRow = { kind: string; listDate: string; lastSeen: string; count: nu
 async function compute(days: number, apply: boolean) {
   const rows = await pool.query<{
     id: string; slug: string; year: number; event: string; draw: string; start_date: string;
-    alt_entrants: DrawAlternates; floor: number; real: number | null; best: number | null; lowest: number | null; unranked: boolean | null;
+    alt_entrants: DrawAlternates; floor: number; hand: number | null; real: number | null; best: number | null; lowest: number | null; unranked: boolean | null;
   }>(
     `select cs.id, t.slug, te.year, cs.event_type as event, cs.draw_type as draw,
             to_char(te.start_date, 'YYYY-MM-DD') as start_date, cs.alt_entrants,
             greatest(coalesce(cs.last_direct_acceptance_rank, 0), coalesce(cs.challenger_doubles_advanced_cut_rank, 0),
                      coalesce(cs.challenger_doubles_onsite_cut_rank, 0)) as floor,
-            cs.last_alternate_rank as real, cs.alt_best_rank as best, cs.alt_lowest_rank as lowest, cs.alt_unranked as unranked
+            cs.last_alternate_rank as hand, cs.after_alt_rank as real, cs.alt_best_rank as best,
+            cs.alt_lowest_rank as lowest, cs.alt_unranked as unranked
      from cutoff_snapshots cs
      join tournament_editions te on te.id = cs.tournament_edition_id
      join tournaments t on t.id = te.tournament_id
@@ -94,7 +95,7 @@ async function compute(days: number, apply: boolean) {
     const alternates = row.alt_entrants;
     if (!alternates.count) continue;
     // A number with nothing behind it was typed in by hand: leave it.
-    if (row.real !== null && row.lowest === null && row.unranked === null) {
+    if (row.hand !== null && row.lowest === null && row.unranked === null) {
       wait('hand-entered after-alts number', key);
       continue;
     }
@@ -129,8 +130,7 @@ async function compute(days: number, apply: boolean) {
     if (apply) {
       await pool.query(
         `update cutoff_snapshots
-         set alt_best_rank = $2, alt_lowest_rank = $3, alt_unranked = $4, last_alternate_rank = $5,
-             last_alternate_player_name = null, updated_at = now()
+         set alt_best_rank = $2, alt_lowest_rank = $3, alt_unranked = $4, after_alt_rank = $5, updated_at = now()
          where id = $1`,
         [row.id, result.best, result.lowest, result.unranked, afterAlt]
       );

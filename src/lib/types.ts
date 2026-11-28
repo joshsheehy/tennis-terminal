@@ -33,6 +33,7 @@ export type CutoffSnapshot = {
   last_direct_acceptance_rank: number | null;
   last_direct_acceptance_player_name: string | null;
   last_alternate_rank: number | null;
+  after_alt_rank?: number | null;
   last_alternate_player_name: string | null;
   challenger_doubles_advanced_cut_rank: number | null;
   challenger_doubles_advanced_team_name: string | null;

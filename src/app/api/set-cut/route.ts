@@ -354,7 +354,7 @@ export async function GET(request: NextRequest) {
       if (!clear && (!Number.isInteger(best) || !Number.isInteger(lowest) || (best as number) < 1 || (lowest as number) < (best as number))) continue;
       const row = await pool.query<{ rank: number | null; adv: number | null; onsite: number | null; prev: number | null }>(
         `select last_direct_acceptance_rank as rank, challenger_doubles_advanced_cut_rank as adv,
-                challenger_doubles_onsite_cut_rank as onsite, last_alternate_rank as prev
+                challenger_doubles_onsite_cut_rank as onsite, coalesce(after_alt_rank, last_alternate_rank) as prev
          from cutoff_snapshots where tournament_edition_id = $1 and event_type = $2 and draw_type = $3`,
         [editionId, ev, dr]
       );
@@ -363,8 +363,11 @@ export async function GET(request: NextRequest) {
       const afterAlt = lowest != null && floor > 0 && lowest > floor ? lowest : null;
       if (apply && r) {
         await pool.query(
-          `update cutoff_snapshots set alt_best_rank = $4, alt_lowest_rank = $5, last_alternate_rank = $6,
-                  last_alternate_player_name = null, updated_at = now()
+          // A value computed earlier into last_alternate_rank moves out; a hand-sourced one stays.
+          `update cutoff_snapshots set alt_best_rank = $4, alt_lowest_rank = $5, after_alt_rank = $6,
+                  last_alternate_rank = case when last_alternate_rank is not distinct from alt_lowest_rank
+                                             then null else last_alternate_rank end,
+                  updated_at = now()
            where tournament_edition_id = $1 and event_type = $2 and draw_type = $3`,
           [editionId, ev, dr, best, lowest, afterAlt]
         );
