@@ -1,0 +1,58 @@
+name: Upload a ranking list
+
+# Recovery only. after-alts.yml captures the official ranking PDFs every day; each PDF holds just the
+# current list, so a week that was missed has to be gathered from atptour.com's ranking pages in a browser
+# and posted here:
+#
+#   payload = base64(gzip(json {"kind": "singles"|"doubles", "listDate": "YYYY-MM-DD",
+#                               "players": [[rank, surname, first, country], …], "lastSeen": ISO time}))
+#   gh workflow run ranking-upload.yml -f payload="$payload"
+#
+# The list must be complete and must be the requested week's: the API rejects a short one.
+
+on:
+  workflow_dispatch:
+    inputs:
+      payload:
+        description: 'base64 of the gzipped JSON ranking list'
+        required: true
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Post the list to production
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
+          PAYLOAD: ${{ inputs.payload }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_URL:-}" ]; then echo "Missing APP_URL repository secret."; exit 1; fi
+          if [ -z "${ADMIN_SECRET:-}" ]; then echo "Missing ADMIN_SECRET repository secret."; exit 1; fi
+
+          python3 - <<'PY'
+          import base64
+          import gzip
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          base = os.environ['APP_URL'].strip().rstrip('/')
+          if not base.startswith(('http://', 'https://')):
+              base = 'https://' + base
+          body = gzip.decompress(base64.b64decode(os.environ['PAYLOAD']))
+          info = json.loads(body)
+          print(f"posting {info.get('kind')} list {info.get('listDate')} with {len(info.get('players') or [])} players")
+          req = urllib.request.Request(
+              base + '/api/rankings', data=body, method='POST',
+              headers={'Content-Type': 'application/json', 'User-Agent': 'TennisCutsRankingUpload/1.0',
+                       'X-Admin-Secret': os.environ['ADMIN_SECRET']})
+          try:
+              with urllib.request.urlopen(req, timeout=240) as res:
+                  print(res.read().decode()[:400])
+          except urllib.error.HTTPError as exc:
+              raise SystemExit(f'HTTP {exc.code}: {exc.read().decode()[:300]}')
+          PY

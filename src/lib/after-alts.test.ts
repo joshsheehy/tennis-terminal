@@ -107,11 +107,24 @@ describe('ranking list PDF', () => {
     const text = (y: number, str: string): PositionedText => ({ x: 10, y, str });
     const parsed = parseRankingPages([
       [
+        text(10, 'Page 1 of 46 Rankings/ Numerical Order/ Complete/ Singles Report as of Nov 22, 2026'),
         text(800, 'Rankings Date: Nov 23, 2026 Total'),
         text(700, '5 Medvedev, Daniil 4220 510 1680 2030 25 0 0'),
         text(690, '2312 T Holder, Carl (GBR) 1 0 0 1 9 0 0'),
       ],
     ]);
-    expect(parsed).toEqual({ listDate: '2026-11-23', players: [[5, 'Medvedev', 'Daniil', ''], [2312, 'Holder', 'Carl', 'GBR']] });
+    expect(parsed).toEqual({ kind: 'singles', listDate: '2026-11-23', players: [[5, 'Medvedev', 'Daniil', ''], [2312, 'Holder', 'Carl', 'GBR']] });
+  });
+  it('reads the alphabetical doubles list, with "1T" ties', () => {
+    const text = (y: number, str: string): PositionedText => ({ x: 10, y, str });
+    const parsed = parseRankingPages([
+      [
+        text(10, 'Page 1 of 56 Rankings/ Alphabetical Order/ Complete/ Doubles Report as of Nov 22, 2026'),
+        text(800, 'Rankings Date:Nov 23, 2026 Total'),
+        text(700, '2481 T Abbas, Amaury (FRA) 2 1 0 0'),
+        text(690, '1T Patten, Henry (GBR) 10,540 22 0 0'),
+      ],
+    ]);
+    expect(parsed).toEqual({ kind: 'doubles', listDate: '2026-11-23', players: [[2481, 'Abbas', 'Amaury', 'FRA'], [1, 'Patten', 'Henry', 'GBR']] });
   });
 });

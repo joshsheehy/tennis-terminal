@@ -2,13 +2,10 @@ name: Cut after alternates
 
 # Keeps "N after alts" current as new cuts arrive (cut-sync.yml imports the cuts themselves).
 #
-#   1. Capture the official ATP singles ranking list. ProTennisLive only ever holds the current one, and
-#      a draw is judged on the list from the Monday before its tournament week.
+#   1. Capture the official ATP singles and doubles ranking lists. ProTennisLive only ever holds the current
+#      ones, and a draw is judged on the list from the Monday before its tournament week.
 #   2. Re-read the sheets of recent events: alternates keep getting in after a draw is first posted.
 #   3. Compute and store. Draws that cannot be placed with certainty are left alone.
-#
-# Doubles needs the ATP doubles ranking list, which has no file the server can fetch; those draws wait for
-# a manual pass (GET /api/after-alts?pending=doubles lists them).
 #
 # Shares cut-sync's concurrency group so the two never split protennislive.com's request allowance.
 
@@ -95,13 +92,15 @@ jobs:
                       time.sleep(3 * attempt)
               return None
 
-          # 1. ranking list
-          pdf = fetch_pdf('https://www.protennislive.com/posting/ramr/singles_entry_numerical.pdf')
-          if pdf:
-              out = app('/api/rankings', {'pdfBase64': base64.b64encode(pdf).decode()})
-              print('ranking list:', {k: out.get(k) for k in ('ok', 'listDate', 'players', 'isNew', 'error')})
-          else:
-              print('ranking list: could not be fetched this run')
+          # 1. ranking lists
+          for name in ('singles_entry_numerical', 'doubles_entry_alpha'):
+              pdf = fetch_pdf(f'https://www.protennislive.com/posting/ramr/{name}.pdf')
+              if pdf:
+                  out = app('/api/rankings', {'pdfBase64': base64.b64encode(pdf).decode()})
+                  print('ranking list:', {k: out.get(k) for k in ('ok', 'kind', 'listDate', 'players', 'isNew', 'error')})
+              else:
+                  print(f'ranking list: {name} could not be fetched this run')
+              time.sleep(1.5)
 
           # 2. sheets
           found = app(f'/api/after-alts?targets=true&days={days}&limit=36')
@@ -138,15 +137,19 @@ jobs:
           # A list that is never captured is gone for good once the next one posts, so fail as soon as the fetch
           # stops working. Judged on when a list was last seen, not its date: no list is published for weeks in
           # December or during a two-week event, and the same one is simply seen again.
-          snapshots = [s for s in (app('/api/rankings').get('snapshots') or []) if s['kind'] == 'singles']
-          seen = max((s['lastSeen'] for s in snapshots), default=None)
-          age = None
-          if seen:
-              when = datetime.datetime.fromisoformat(seen.replace('Z', '+00:00'))
-              age = (datetime.datetime.now(datetime.timezone.utc) - when).days
-          newest = max((s['listDate'] for s in snapshots), default=None)
-          print(f'newest singles ranking list: {newest}, last seen {age} days ago')
-          if age is None or age > 3:
-              raise RuntimeError('The singles ranking list has not been captured for more than 3 days. '
+          snapshots = app('/api/rankings').get('snapshots') or []
+          stale = []
+          for kind in ('singles', 'doubles'):
+              mine = [s for s in snapshots if s['kind'] == kind]
+              seen = max((s['lastSeen'] for s in mine), default=None)
+              age = None
+              if seen:
+                  when = datetime.datetime.fromisoformat(seen.replace('Z', '+00:00'))
+                  age = (datetime.datetime.now(datetime.timezone.utc) - when).days
+              print(f"newest {kind} ranking list: {max((s['listDate'] for s in mine), default=None)}, last seen {age} days ago")
+              if age is None or age > 3:
+                  stale.append(kind)
+          if stale:
+              raise RuntimeError(f"The {' and '.join(stale)} ranking list has not been captured for more than 3 days. "
                                  'Fix this before the next list replaces it.')
           PY

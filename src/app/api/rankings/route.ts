@@ -10,12 +10,12 @@ export const dynamic = 'force-dynamic';
 // Weekly ranking snapshots used for "cut after alts".
 //
 //   GET  /api/rankings                       — what is stored
-//   POST /api/rankings {pdfBase64}           — the official singles list PDF (posting/ramr/…)
+//   POST /api/rankings {pdfBase64}           — an official list PDF (posting/ramr/…), singles or doubles
 //   POST /api/rankings {kind, listDate, players:[[rank,surname,first,country],…], lastSeen?}
-//                                            — a list gathered elsewhere (doubles has no PDF)
+//                                            — to recover a week whose PDF was missed
 //
-// The singles PDF only ever holds the current list, so it is captured as it appears. Posting a list that
-// is already stored just records that it is still the published one.
+// Each PDF only ever holds the current list, so both are captured as they appear. Posting a list that is
+// already stored just records that it is still the published one.
 
 // A short list silently drops lower-ranked players and gets them called "unranked", so reject it.
 const MIN_PLAYERS = { singles: 1500, doubles: 2000 } as const;
@@ -43,8 +43,7 @@ export async function POST(request: NextRequest) {
     }
     const list = await extractRankingList(buffer);
     if (!list) return NextResponse.json({ ok: false, error: 'No ranking list found in the PDF' }, { status: 422 });
-    kind = 'singles';
-    ({ listDate, players } = list);
+    ({ kind, listDate, players } = list);
   } else {
     kind = body.kind === 'doubles' ? 'doubles' : 'singles';
     listDate = String(body.listDate ?? '');

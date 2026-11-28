@@ -1,11 +1,12 @@
 /**
- * Reads the official ATP singles ranking list that ProTennisLive publishes as a PDF
- * (posting/ramr/singles_entry_numerical.pdf). Only the current list is ever online.
+ * Reads the official ATP ranking lists that ProTennisLive publishes as PDFs
+ * (posting/ramr/singles_entry_numerical.pdf and doubles_entry_alpha.pdf). Only the current list of each is
+ * ever online.
  */
 import type { PositionedText } from './draw-alternates';
 import type { RankedPlayer } from './after-alts';
 
-export type RankingList = { listDate: string; players: RankedPlayer[] };
+export type RankingList = { kind: 'singles' | 'doubles'; listDate: string; players: RankedPlayer[] };
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -28,21 +29,25 @@ function rowsOf(items: PositionedText[]): string[] {
 
 export function parseRankingPages(pages: PositionedText[][]): RankingList | null {
   let listDate: string | null = null;
+  let kind: RankingList['kind'] | null = null;
   const players: RankedPlayer[] = [];
   for (const items of pages) {
     for (const row of rowsOf(items)) {
+      // The page footer names the list: "Rankings/ Alphabetical Order/ Complete/ Doubles".
+      const title = row.match(/Rankings\s*\/[^/]*Order\s*\/\s*Complete\s*\/\s*(Singles|Doubles)/i);
+      if (title) kind = title[1].toLowerCase() as RankingList['kind'];
       const date = row.match(/Rankings Date:\s*([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/i);
       if (date) {
         const month = MONTHS.indexOf(date[1].toLowerCase()) + 1;
         if (month) listDate = `${date[3]}-${String(month).padStart(2, '0')}-${date[2].padStart(2, '0')}`;
         continue;
       }
-      // "2312 T Holder, Carl (GBR) 1 0 0 …" — the country is blank for neutral athletes.
-      const m = row.match(/^(\d{1,4})\s+(?:T\s+)?([^,\d][^,]*?),\s*(.*?)\s*(?:\(([A-Z]{3})\))?\s+[\d,]+(?:\s+[\d,]+){3,}$/);
+      // "2312 T Holder, Carl (GBR) 1 0 0 …" — ties print as "T" or "1T"; the country is blank for neutral athletes.
+      const m = row.match(/^(\d{1,4})(?:\s*T)?\s+([^,\d][^,]*?),\s*(.*?)\s*(?:\(([A-Z]{3})\))?\s+[\d,]+(?:\s+[\d,]+){3,}$/);
       if (m) players.push([Number(m[1]), m[2].trim(), m[3].trim(), m[4] ?? '']);
     }
   }
-  return listDate && players.length ? { listDate, players } : null;
+  return kind && listDate && players.length ? { kind, listDate, players } : null;
 }
 
 export async function extractRankingList(buffer: Buffer): Promise<RankingList | null> {

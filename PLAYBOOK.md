@@ -175,14 +175,15 @@ section in step with it.
 
 ## Cut after alternates (weekly)
 
-`.github/workflows/after-alts.yml` runs daily. It captures the official ATP singles ranking list (only the
-current one is ever online), re-reads the sheets of events from the last 10 days, then fills "N after alts"
-and "Unranked after alts". A draw is judged on the list from the Monday before its tournament week.
+`.github/workflows/after-alts.yml` runs daily, singles and doubles together, with no manual step. It captures
+the official ATP ranking PDFs (`protennislive.com/posting/ramr/singles_entry_numerical.pdf` and
+`doubles_entry_alpha.pdf`; only the current ones are ever online), re-reads the sheets of events from the last
+10 days, then fills "N after alts" and "Unranked after alts". A draw is judged on the lists from the Monday
+before its tournament week.
 
-- A run fails red if the singles list has not been captured for more than 3 days. Fix it within about 5 days:
-  once the next list posts, the missed one is gone. `cut-sync.yml` captures the list too, as a backstop.
+- A run fails red if either list has not been captured for more than 3 days. Fix it within about 5 days:
+  once the next list posts, the missed one is gone. `cut-sync.yml` captures the lists too, as a backstop.
+- A missed week can be recovered from atptour.com's ranking pages in a browser and posted with
+  `ranking-upload.yml` (full lists only, and never a different week's list).
 - A draw it cannot place with certainty (two players share the name, a garbled name) is left blank.
-- **Doubles needs a manual pass**: ATP publishes no doubles list the server can fetch.
-  `GET /api/after-alts?pending=doubles` lists the draws waiting. With a full doubles list (rankRange=0-5000),
-  either POST it to `/api/rankings` or set the values with `set-cut?altinfo=`.
 - To check it by hand: run the workflow with `apply=false` and read "waiting" in the log.

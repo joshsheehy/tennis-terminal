@@ -137,7 +137,7 @@ export function computeAfterAlts(
 ): AfterAlts {
   if (!alternates.complete) return { complete: false, reason: 'a slot in the bracket could not be read' };
   if (!alternates.count) return { complete: false, reason: 'no alternates' };
-  if (alternates.event === 'doubles' && !doubles) return { complete: false, reason: 'waiting for a full doubles ranking list' };
+  if (alternates.event === 'doubles' && !doubles) return { complete: false, reason: 'no doubles ranking list' };
 
   const values: number[] = [];
   let unranked = false;
