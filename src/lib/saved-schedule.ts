@@ -1,8 +1,10 @@
-// Grouping and labels for the Saved page: which saved tournaments are on now,
-// coming up, or done, and a short "In 2 weeks" / "Last month" line for each.
+// Grouping and labels for the Saved page: which saved tournaments are still to
+// play (including the one on now) or done, and a short "In 2 weeks" / "Last
+// month" line for each.
 // Pure (no database) so it can be unit-tested; dates are ISO calendar days.
 
 export type Phase = 'current' | 'upcoming' | 'past';
+export type Tab = 'upcoming' | 'past';
 
 export type SavedItem = {
   editionId: string;
@@ -69,19 +71,18 @@ export function relativeLabel(item: SavedItem, today: string): string {
   return years === 1 ? 'Last year' : `${years} years ago`;
 }
 
-export function groupSaved(items: SavedItem[], today: string): Record<Phase, SavedItem[]> {
+// The tournament on now belongs to Upcoming: its itinerary needs it as the
+// starting point, so the flight to the next stop is there.
+export function groupSaved(items: SavedItem[], today: string): Record<Tab, SavedItem[]> {
   const byStart = (a: SavedItem, b: SavedItem) => (a.start ?? '9999').localeCompare(b.start ?? '9999');
-  const groups: Record<Phase, SavedItem[]> = { current: [], upcoming: [], past: [] };
-  for (const item of items) groups[phaseOf(item, today)].push(item);
-  groups.current.sort(byStart);
+  const groups: Record<Tab, SavedItem[]> = { upcoming: [], past: [] };
+  for (const item of items) groups[phaseOf(item, today) === 'past' ? 'past' : 'upcoming'].push(item);
   groups.upcoming.sort(byStart);
   groups.past.sort((a, b) => byStart(b, a)); // most recent first
   return groups;
 }
 
-// Open on what's happening now, else what's next, else history.
-export function defaultPhase(groups: Record<Phase, SavedItem[]>): Phase {
-  if (groups.current.length) return 'current';
-  if (groups.upcoming.length) return 'upcoming';
-  return groups.past.length ? 'past' : 'upcoming';
+// Open on what's still to play, else history.
+export function defaultTab(groups: Record<Tab, SavedItem[]>): Tab {
+  return groups.upcoming.length || !groups.past.length ? 'upcoming' : 'past';
 }

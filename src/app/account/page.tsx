@@ -8,7 +8,7 @@ import { alertsTokenForEmail, listSavedEditionIds } from '@/lib/accounts';
 import { currentUserFromCookies } from '@/lib/auth-request';
 import { getEditionsWithCutoffsByIds } from '@/lib/db';
 import { APP_USER_AGENT_TOKEN } from '@/lib/nav';
-import { defaultPhase, groupSaved, relativeLabel, type Phase, type SavedItem } from '@/lib/saved-schedule';
+import { defaultTab, groupSaved, phaseOf, relativeLabel, type SavedItem, type Tab } from '@/lib/saved-schedule';
 import { getAlertPrefsForEmail } from '@/lib/subscribers';
 
 export const dynamic = 'force-dynamic';
@@ -55,8 +55,11 @@ export default async function AccountPage() {
   }));
   const grouped = groupSaved(items, today);
   const withLabels = Object.fromEntries(
-    (Object.keys(grouped) as Phase[]).map((k) => [k, grouped[k].map((i) => ({ ...i, label: relativeLabel(i, today) }))])
-  ) as Record<Phase, (SavedItem & { label: string })[]>;
+    (Object.keys(grouped) as Tab[]).map((k) => [
+      k,
+      grouped[k].map((i) => ({ ...i, label: relativeLabel(i, today), phase: phaseOf(i, today) })),
+    ])
+  ) as Record<Tab, (SavedItem & { label: string; phase: ReturnType<typeof phaseOf> })[]>;
 
   return (
     <main className="page page--slim">
@@ -67,7 +70,7 @@ export default async function AccountPage() {
       {/* Any stored preferences — even email switched off — mean they've already chosen. */}
       {alertPrefs && !alertPrefs.exists && <AlertOffer email={user.email} />}
 
-      <SavedTournaments groups={withLabels} initialPhase={defaultPhase(grouped)} />
+      <SavedTournaments groups={withLabels} initialTab={defaultTab(grouped)} />
 
       <section className="account-box">
         <h2 className="section-title">Account</h2>

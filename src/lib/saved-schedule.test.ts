@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultPhase, groupSaved, phaseOf, relativeLabel, type SavedItem } from './saved-schedule';
+import { defaultTab, groupSaved, phaseOf, relativeLabel, type SavedItem } from './saved-schedule';
 
 const TODAY = '2026-10-27';
 
@@ -59,16 +59,14 @@ describe('groupSaved', () => {
   ];
   const groups = groupSaved(items, TODAY);
 
-  it('orders upcoming soonest first and past most recent first', () => {
-    expect(groups.current.map((i) => i.editionId)).toEqual(['now']);
-    expect(groups.upcoming.map((i) => i.editionId)).toEqual(['soon', 'next']);
+  it('leads upcoming with the tournament on now; past is most recent first', () => {
+    expect(groups.upcoming.map((i) => i.editionId)).toEqual(['now', 'soon', 'next']);
     expect(groups.past.map((i) => i.editionId)).toEqual(['past-recent', 'past-old']);
   });
 
-  it('opens on current, then upcoming, then past', () => {
-    expect(defaultPhase(groups)).toBe('current');
-    expect(defaultPhase({ ...groups, current: [] })).toBe('upcoming');
-    expect(defaultPhase({ current: [], upcoming: [], past: groups.past })).toBe('past');
-    expect(defaultPhase({ current: [], upcoming: [], past: [] })).toBe('upcoming');
+  it('opens on upcoming, or past when nothing is left to play', () => {
+    expect(defaultTab(groups)).toBe('upcoming');
+    expect(defaultTab({ upcoming: [], past: groups.past })).toBe('past');
+    expect(defaultTab({ upcoming: [], past: [] })).toBe('upcoming');
   });
 });

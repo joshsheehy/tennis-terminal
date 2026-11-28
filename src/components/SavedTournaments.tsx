@@ -5,24 +5,23 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import AddTournamentPicker from '@/components/AddTournamentPicker';
 import { accountApi } from '@/lib/account-client';
-import type { Phase, SavedItem } from '@/lib/saved-schedule';
+import type { Phase, SavedItem, Tab } from '@/lib/saved-schedule';
 
-// The Saved page's list: Current / Upcoming / Past tabs, one compact row per
-// tournament, and an Edit mode that reveals the remove buttons.
+// The Saved page's list: Upcoming / Past tabs (the tournament on now leads
+// Upcoming), one compact row per tournament, and an Edit mode that reveals the
+// remove buttons.
 
-const TABS: { key: Phase; label: string }[] = [
-  { key: 'current', label: 'Current' },
+const TABS: { key: Tab; label: string }[] = [
   { key: 'upcoming', label: 'Upcoming' },
   { key: 'past', label: 'Past' },
 ];
 
-const EMPTY: Record<Phase, string> = {
-  current: 'Nothing you saved is being played this week.',
+const EMPTY: Record<Tab, string> = {
   upcoming: 'No upcoming tournaments saved.',
   past: 'No past tournaments yet.',
 };
 
-type Row = SavedItem & { label: string };
+type Row = SavedItem & { label: string; phase: Phase };
 
 function displayName(name: string) {
   return name.replace(/,\s*[A-Z]{2}$/, '');
@@ -39,17 +38,17 @@ function badge(start: string | null): { month: string; day: string } {
 
 export default function SavedTournaments({
   groups,
-  initialPhase,
+  initialTab,
 }: {
-  groups: Record<Phase, Row[]>;
-  initialPhase: Phase;
+  groups: Record<Tab, Row[]>;
+  initialTab: Tab;
 }) {
   const router = useRouter();
-  const [phase, setPhase] = useState<Phase>(initialPhase);
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const rows = groups[phase];
+  const rows = groups[tab];
   const upcomingIds = groups.upcoming.map((r) => r.editionId).join(',');
   const anySaved = TABS.some((t) => groups[t.key].length > 0);
   const savedIds = TABS.flatMap((t) => groups[t.key].map((r) => r.editionId));
@@ -70,9 +69,9 @@ export default function SavedTournaments({
               key={t.key}
               type="button"
               role="tab"
-              aria-selected={phase === t.key}
-              className={`saved-tabs__tab${phase === t.key ? ' saved-tabs__tab--on' : ''}`}
-              onClick={() => setPhase(t.key)}
+              aria-selected={tab === t.key}
+              className={`saved-tabs__tab${tab === t.key ? ' saved-tabs__tab--on' : ''}`}
+              onClick={() => setTab(t.key)}
             >
               {t.label}
               <span className="saved-tabs__count">{groups[t.key].length}</span>
@@ -103,7 +102,7 @@ export default function SavedTournaments({
       {rows.length === 0 ? (
         <p className="saved__empty">
           {anySaved
-            ? EMPTY[phase]
+            ? EMPTY[tab]
             : 'Nothing saved yet. Add a tournament above, tap Save on any tournament page, or build a run in the Builder and tap Save to schedule.'}
         </p>
       ) : (
@@ -111,7 +110,7 @@ export default function SavedTournaments({
           {rows.map((r) => {
             const b = badge(r.start);
             return (
-              <li key={r.editionId} className={`saved-row saved-row--${phase}`}>
+              <li key={r.editionId} className={`saved-row saved-row--${r.phase}`}>
                 <Link href={`/tournaments/${r.slug}?year=${r.year}&from=%2Faccount`} className="saved-row__link">
                   <span className="saved-row__date" aria-hidden="true">
                     <span className="saved-row__month">{b.month}</span>
@@ -143,7 +142,7 @@ export default function SavedTournaments({
         </ul>
       )}
 
-      {phase === 'upcoming' && groups.upcoming.length > 0 && (
+      {tab === 'upcoming' && groups.upcoming.length > 0 && (
         <div className="saved__actions">
           <a href={`/schedule?build=${encodeURIComponent(upcomingIds)}&from=%2Faccount`} className="sched-btn">
             View itinerary

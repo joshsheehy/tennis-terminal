@@ -4,7 +4,7 @@ import { getEditionsWithCutoffsByIds, getTournamentDetailRowsBySlug, getItfPrior
 import type { TournamentDetailRow } from '@/lib/db';
 import { CutoffSnapshot, ScheduleRow } from '@/lib/types';
 import { CURRENT_SEASON, EARLIEST_SEASON } from '@/lib/seasons';
-import { fridayBefore, googleFlightsUrl } from '@/lib/tournament-links';
+import { googleFlightsUrl, travelDate } from '@/lib/tournament-links';
 import { backLinkFor } from '@/lib/back-link';
 import ScheduleShareButton from '@/components/ScheduleShareButton';
 import SaveButton from '@/components/SaveButton';
@@ -94,8 +94,8 @@ function fmtRange(start: string | null, end: string | null): string {
   if (!start) return 'TBD';
   return end ? `${f(start)} – ${f(end)}` : f(start);
 }
-// Weekday included — the flight connector is specifically calling out "this is
-// a Friday," so the day name is the point, not just the date.
+// Weekday included — the flight connector is specifically calling out the
+// travel day (usually a Friday), so the day name is the point, not just the date.
 function fmtDay(d: string): string {
   return new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
     new Date(`${d}T00:00:00Z`)
@@ -245,8 +245,8 @@ export default async function SchedulePage({
           // The Friday between this stop and the one before it — always the
           // Friday immediately ahead of THIS stop's start, so a gap of any
           // length still lands on the travel day that actually gets you here
-          // on time, not some arbitrary midpoint.
-          const flightDate = prev ? fridayBefore(e.start_date) : null;
+          // on time, not some arbitrary midpoint (today, if that Friday just passed).
+          const flightDate = prev ? travelDate(e.start_date) : null;
           const flights = prev ? googleFlightsUrl(prev.city, e.city, flightDate, prev, e) : null;
           return (
             <div key={e.edition_id} className="sched-stop">

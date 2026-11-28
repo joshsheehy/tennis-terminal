@@ -108,16 +108,32 @@ export function detailSheetUrlForEdition(edition: {
 // That was the actual "random dates" bug — not a wrong Friday, but no Friday
 // at all: this returned null, googleFlightsUrl dropped the date param
 // entirely, and Google Flights picked whatever date it felt like.
+function calendarDay(date: string | Date): string {
+  return date instanceof Date
+    ? `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
+    : date.slice(0, 10);
+}
+
 export function fridayBefore(startDate: string | Date | null | undefined): string | null {
   if (!startDate) return null;
-  const iso = startDate instanceof Date
-    ? `${startDate.getUTCFullYear()}-${String(startDate.getUTCMonth() + 1).padStart(2, '0')}-${String(startDate.getUTCDate()).padStart(2, '0')}`
-    : startDate;
+  const iso = calendarDay(startDate);
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return null;
   const dow = d.getUTCDay(); // 0 Sun … 5 Fri … 6 Sat
   const back = ((dow - 5 + 7) % 7) || 7;
   return new Date(d.getTime() - back * 86400000).toISOString().slice(0, 10);
+}
+
+// The date to search flights on for the leg into a tournament: the Friday
+// before it. Mid-tournament that Friday may already be gone while the next
+// event hasn't started, and a past date finds nothing, so use today instead.
+export function travelDate(
+  startDate: string | Date | null | undefined,
+  today: string = new Date().toISOString().slice(0, 10)
+): string | null {
+  const friday = fridayBefore(startDate);
+  if (!friday || friday >= today) return friday;
+  return calendarDay(startDate!) >= today ? today : friday;
 }
 
 // A flight search link for a leg — the real Google Flights results page when

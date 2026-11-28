@@ -4,7 +4,29 @@ import {
   googleFlightsUrl,
   ptlCodeFromUrl,
   resolveTournamentPtlCode,
+  travelDate,
 } from './tournament-links';
+
+describe('travelDate', () => {
+  // The next event starts Mon 2026-11-30; its Friday before is 2026-11-27.
+  it('is the Friday before while that is still ahead', () => {
+    expect(travelDate('2026-11-30', '2026-11-24')).toBe('2026-11-27');
+    expect(travelDate('2026-11-30', '2026-11-27')).toBe('2026-11-27');
+  });
+
+  it('is today when the Friday has passed but the event has not started', () => {
+    expect(travelDate('2026-11-30', '2026-11-28')).toBe('2026-11-28');
+    expect(travelDate(new Date(Date.UTC(2026, 10, 30)), '2026-11-29')).toBe('2026-11-29');
+  });
+
+  it('leaves finished legs on their Friday', () => {
+    expect(travelDate('2026-11-30', '2026-12-05')).toBe('2026-11-27');
+  });
+
+  it('has no date for an undated event', () => {
+    expect(travelDate(null, '2026-11-28')).toBeNull();
+  });
+});
 
 describe('fridayBefore', () => {
   it('returns the Friday before a Monday start', () => {
