@@ -7,12 +7,14 @@ import {
   EXPENSE_CATEGORIES,
   NOTE_MAX,
   AS_PAID,
+  formatNet,
   formatMoney,
   formatShownTotal,
   isConverted,
   parseAmount,
   type ExpenseCategory,
   type ShownExpense,
+  type ShownResult,
 } from '@/lib/expenses-core';
 import CurrencySelect from '@/components/CurrencySelect';
 
@@ -40,11 +42,16 @@ export default function ExpenseTracker({
   editionId,
   initial,
   display,
+  results = [],
+  children,
 }: {
   editionId: string;
   initial: ShownExpense[];
   /** The currency totals are shown in, or AS_PAID. */
   display: string;
+  results?: ShownResult[];
+  /** The result card, shown between the totals and the add form. */
+  children?: React.ReactNode;
 }) {
   const [expenses, setExpenses] = useState(initial);
   const [category, setCategory] = useState<ExpenseCategory>('flights');
@@ -52,6 +59,8 @@ export default function ExpenseTracker({
   const [currency, setCurrency] = useState(initial[0]?.currency ?? 'USD');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  // The expense being changed, if any: the form then saves over it.
+  const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,23 +82,38 @@ export default function ExpenseTracker({
     }
   }
 
+  function startEdit(x: ShownExpense) {
+    setEditing(x.id);
+    setCategory(x.category);
+    setAmount((x.amountCents / 100).toFixed(2));
+    setCurrency(x.currency);
+    setNote(x.note ?? '');
+    setError(null);
+    document.querySelector('.exp-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function stopEdit() {
+    setEditing(null);
+    setAmount('');
+    setNote('');
+    setError(null);
+  }
+
   async function add(e: React.FormEvent) {
     e.preventDefault();
     if (parseAmount(amount) === null) return setError('Enter an amount, like 45 or 45.50.');
     setBusy(true);
     setError(null);
-    const result = await accountApi<{ expense: ShownExpense }>('/api/expenses', 'POST', {
-      editionId,
-      category,
-      amount,
-      currency,
-      note,
-    });
+    const fields = { category, amount, currency, note };
+    const result = editing
+      ? await accountApi<{ expense: ShownExpense }>('/api/expenses', 'PATCH', { id: editing, ...fields })
+      : await accountApi<{ expense: ShownExpense }>('/api/expenses', 'POST', { editionId, ...fields });
     setBusy(false);
     if (!result.ok) return setError(result.error);
-    setExpenses((list) => [result.expense, ...list]);
-    setAmount('');
-    setNote('');
+    setExpenses((list) =>
+      editing ? list.map((x) => (x.id === editing ? result.expense : x)) : [result.expense, ...list]
+    );
+    stopEdit();
   }
 
   async function remove(id: string) {
@@ -99,18 +123,35 @@ export default function ExpenseTracker({
     setRemoving(null);
     if (!result.ok && result.status !== 404) return setError(result.error);
     setExpenses((list) => list.filter((x) => x.id !== id));
+    if (editing === id) stopEdit();
   }
 
   return (
     <>
-      <div className="exp-total">
-        <span className="exp-total__label">Tournament total</span>
-        <span className="exp-total__value" data-testid="exp-total">
-          {expenses.length ? formatShownTotal(expenses) : formatMoney(0, display === AS_PAID ? currency : display)}
-        </span>
-        <CurrencySelect value={display} />
-      </div>
+      <dl className="exp-stats">
+        {results.length > 0 && (
+          <div>
+            <dt>Prize money</dt>
+            <dd>{formatShownTotal(results)}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Expenses</dt>
+          <dd data-testid="exp-total">
+            {expenses.length ? formatShownTotal(expenses) : formatMoney(0, display === AS_PAID ? currency : display)}
+          </dd>
+        </div>
+        {results.length > 0 && (
+          <div>
+            <dt>Net</dt>
+            <dd data-testid="exp-net">{formatNet(results, expenses)}</dd>
+          </div>
+        )}
+      </dl>
+      <CurrencySelect value={display} />
+      {children}
 
+      <h2 className="exp-group__head"><span>{editing ? 'Edit expense' : 'Add an expense'}</span></h2>
       <form className="exp-form" onSubmit={add}>
         <div className="exp-chips" role="radiogroup" aria-label="Category">
           {EXPENSE_CATEGORIES.map((c) => (
@@ -156,8 +197,13 @@ export default function ExpenseTracker({
           aria-label="Note"
         />
         <button type="submit" className="btn btn--primary" disabled={busy || !amount.trim()}>
-          {busy ? 'Adding…' : 'Add expense'}
+          {editing ? (busy ? 'Saving…' : 'Save changes') : busy ? 'Adding…' : 'Add expense'}
         </button>
+        {editing && (
+          <button type="button" className="btn" onClick={stopEdit} disabled={busy}>
+            Cancel
+          </button>
+        )}
         {error && (
           <p role="alert" className="form-status form-status--error">
             {error}
@@ -165,7 +211,7 @@ export default function ExpenseTracker({
         )}
       </form>
 
-      {isConverted(expenses) && (
+      {isConverted([...expenses, ...results]) && (
         <p className="exp-rate-note">Converted at the exchange rate for the tournament week. Your bank&rsquo;s rate may differ a little.</p>
       )}
 
@@ -183,7 +229,8 @@ export default function ExpenseTracker({
               </h2>
               <ul className="saved-list">
                 {rows.map((x) => (
-                  <li key={x.id} className="exp-item">
+                  <li key={x.id} className={`exp-item${editing === x.id ? ' exp-item--editing' : ''}`}>
+                    <button type="button" className="exp-item__edit" onClick={() => startEdit(x)} aria-label={`Edit ${c.label} ${formatMoney(x.amountCents, x.currency)}`}>
                     <span className="exp-item__note">{x.note ?? c.label}</span>
                     <span className="exp-item__amount">
                       {formatMoney(x.amountCents, x.currency)}
@@ -191,6 +238,8 @@ export default function ExpenseTracker({
                         <small className="exp-item__converted">≈ {formatMoney(x.shownCents, x.shownCurrency)}</small>
                       )}
                     </span>
+                    <span className="exp-item__pencil" aria-hidden="true">✎</span>
+                    </button>
                     <button
                       type="button"
                       className="exp-item__remove"

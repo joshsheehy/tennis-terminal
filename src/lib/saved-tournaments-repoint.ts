@@ -27,7 +27,22 @@ async function repointExpenses(client: Queryable, fromEditionId: string, toEditi
   ]);
 }
 
-// Move saves (and expenses) from `fromEditionId` onto `toEditionId`. Someone
+// Results too. Where someone has the same event on both, the survivor's stays.
+async function repointResults(client: Queryable, fromEditionId: string, toEditionId: string): Promise<void> {
+  const result = await client.query<{ present: boolean }>(
+    `select to_regclass('public.trip_results') is not null as present`
+  );
+  if (!result.rows[0]?.present) return;
+  await client.query(
+    `insert into trip_results (user_id, edition_id, event, round, amount_cents, currency, source, updated_at)
+     select user_id, $2::uuid, event, round, amount_cents, currency, source, updated_at
+       from trip_results where edition_id = $1::uuid
+     on conflict (user_id, edition_id, event) do nothing`,
+    [fromEditionId, toEditionId]
+  );
+}
+
+// Move saves (and expenses and results) from `fromEditionId` onto `toEditionId`. Someone
 // who had saved both keeps a single save. No-op for tables not created yet.
 export async function repointSavedTournaments(
   client: Queryable,
@@ -36,6 +51,7 @@ export async function repointSavedTournaments(
 ): Promise<void> {
   if (fromEditionId === toEditionId) return;
   await repointExpenses(client, fromEditionId, toEditionId);
+  await repointResults(client, fromEditionId, toEditionId);
   if (!(await savedTournamentsTableExists(client))) return;
   await client.query(
     `insert into saved_tournaments (user_id, edition_id, created_at)

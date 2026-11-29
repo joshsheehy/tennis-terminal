@@ -1,6 +1,6 @@
 import { pool } from './db';
 import { ensureAccountTables } from './accounts';
-import { AS_PAID, DEFAULT_DISPLAY, showIn, type Expense, type ExpenseCategory, type ShownExpense } from './expenses-core';
+import { AS_PAID, DEFAULT_DISPLAY, showIn, type Expense, type ExpenseCategory, type Shown, type ShownExpense } from './expenses-core';
 import { ratesWithin } from './fx';
 
 // A player's private trip expenses, one row per purchase, tied to the
@@ -27,6 +27,20 @@ export function ensureExpenseTables(): Promise<void> {
       );
     `);
     await pool.query(`create index if not exists trip_expenses_user_idx on trip_expenses (user_id, edition_id);`);
+    // Results and prize money (src/lib/trip-results.ts).
+    await pool.query(`
+      create table if not exists trip_results (
+        user_id uuid not null references users(id) on delete cascade,
+        edition_id uuid not null references tournament_editions(id) on delete cascade,
+        event text not null check (event in ('singles', 'doubles')),
+        round text,
+        amount_cents bigint not null check (amount_cents >= 0),
+        currency text not null,
+        source text not null check (source in ('sheet', 'manual')),
+        updated_at timestamptz not null default now(),
+        primary key (user_id, edition_id, event)
+      );
+    `);
     // The currency the player wants totals in; null means the default.
     await pool.query(`alter table users add column if not exists expense_currency text;`);
   })().catch((error) => {
@@ -56,12 +70,15 @@ const toExpense = (r: Row): Expense & { day: string } => ({
   day: r.day,
 });
 
-// `day` picks the exchange rate: the tournament week's, however late the cost
-// is logged (today's until the week arrives). Needs `x` = the expense row and
-// `te` = its tournament edition.
-const COLUMNS = `x.id, x.edition_id, x.category, x.amount_cents, x.currency, x.note,
-  to_char(least(coalesce(te.start_date, (x.created_at at time zone 'UTC')::date),
-                (now() at time zone 'UTC')::date), 'YYYY-MM-DD') as day`;
+// The day that picks the exchange rate: the tournament week's, however late
+// the entry is made (today's until the week arrives). Needs `te` = the
+// tournament edition; `logged` stands in for an undated one.
+export const weekDaySql = (logged: string) =>
+  `to_char(least(coalesce(te.start_date, (${logged} at time zone 'UTC')::date),
+                 (now() at time zone 'UTC')::date), 'YYYY-MM-DD')`;
+
+// Needs `x` = the expense row and `te` = its tournament edition.
+const COLUMNS = `x.id, x.edition_id, x.category, x.amount_cents, x.currency, x.note, ${weekDaySql('x.created_at')} as day`;
 
 export async function getDisplayCurrency(userId: string): Promise<string> {
   await ensureExpenseTables();
@@ -76,7 +93,10 @@ export async function setDisplayCurrency(userId: string, currency: string): Prom
 
 // Add the amounts in the player's chosen currency. If rates can't be had, the
 // amounts stay as paid rather than failing the page.
-async function withShown(userId: string, expenses: Array<Expense & { day: string }>): Promise<ShownExpense[]> {
+export async function withShown<T extends { amountCents: number; currency: string; day: string }>(
+  userId: string,
+  expenses: T[]
+): Promise<Array<T & Shown>> {
   const display = await getDisplayCurrency(userId);
   const foreign = display === AS_PAID ? [] : expenses.filter((x) => x.currency !== display);
   const rates = await ratesWithin(foreign.map((x) => x.day));
@@ -106,6 +126,25 @@ export async function addExpense(userId: string, expense: Omit<Expense, 'id'>): 
      )
      select ${COLUMNS} from x join tournament_editions te on te.id = x.edition_id`,
     [userId, expense.editionId, expense.category, expense.amountCents, expense.currency, expense.note]
+  );
+  return result.rows[0] ? (await withShown(userId, [toExpense(result.rows[0])]))[0] : null;
+}
+
+// Null when it isn't this account's expense. The tournament stays the same.
+export async function updateExpense(
+  userId: string,
+  id: string,
+  expense: Omit<Expense, 'id' | 'editionId'>
+): Promise<ShownExpense | null> {
+  await ensureExpenseTables();
+  const result = await pool.query<Row>(
+    `with x as (
+       update trip_expenses set category = $3, amount_cents = $4, currency = $5, note = $6
+        where id = $2::uuid and user_id = $1
+       returning *
+     )
+     select ${COLUMNS} from x join tournament_editions te on te.id = x.edition_id`,
+    [userId, id, expense.category, expense.amountCents, expense.currency, expense.note]
   );
   return result.rows[0] ? (await withShown(userId, [toExpense(result.rows[0])]))[0] : null;
 }

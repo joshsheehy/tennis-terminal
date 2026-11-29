@@ -24,6 +24,7 @@ const PUBLIC_API_PATHS = new Set([
   '/api/expenses',
   '/api/expenses/report',
   '/api/expenses/currency',
+  '/api/results',
   '/api/account',
   // Read-only search over the public schedule (Saved page's Add picker).
   '/api/tournament-search',

@@ -37,7 +37,18 @@ export type Expense = {
 
 // A stored expense plus how to show it in the player's chosen currency (the
 // same as paid when they chose "as paid" or no rate was available).
-export type ShownExpense = Expense & { day: string; shownCents: number; shownCurrency: string };
+export type Shown = { shownCents: number; shownCurrency: string };
+export type ShownExpense = Expense & Shown & { day: string };
+
+/** What a player earned in one event of a tournament (their own share). */
+export type PrizeResult = {
+  editionId: string;
+  event: 'singles' | 'doubles';
+  round: string | null; // null when the amount was typed in
+  amountCents: number;
+  currency: string;
+};
+export type ShownResult = PrizeResult & Shown & { day: string };
 
 /** Units of each currency per US dollar. */
 export type Rates = Record<string, number>;
@@ -55,17 +66,17 @@ export function convertCents(cents: number, from: string, to: string, rates: Rat
   return Math.round((cents / rates[from]) * rates[to]);
 }
 
-export function showIn(expense: Expense & { day: string }, display: string, rates: Rates | undefined): ShownExpense {
-  const converted = display === AS_PAID ? null : convertCents(expense.amountCents, expense.currency, display, rates);
+export function showIn<T extends { amountCents: number; currency: string }>(row: T, display: string, rates: Rates | undefined): T & Shown {
+  const converted = display === AS_PAID ? null : convertCents(row.amountCents, row.currency, display, rates);
   return converted === null
-    ? { ...expense, shownCents: expense.amountCents, shownCurrency: expense.currency }
-    : { ...expense, shownCents: converted, shownCurrency: display };
+    ? { ...row, shownCents: row.amountCents, shownCurrency: row.currency }
+    : { ...row, shownCents: converted, shownCurrency: display };
 }
 
-export const isConverted = (rows: ShownExpense[]) => rows.some((r) => r.shownCurrency !== r.currency);
+export const isConverted = (rows: Array<Shown & { currency: string }>) => rows.some((r) => r.shownCurrency !== r.currency);
 
 /** Totals in the shown currency; "≈" marks anything that was converted. */
-export function formatShownTotal(rows: ShownExpense[]): string {
+export function formatShownTotal(rows: Array<Shown & { currency: string }>): string {
   const totals = totalsByCurrency(rows.map((r) => ({ currency: r.shownCurrency, amountCents: r.shownCents })));
   return `${isConverted(rows) ? '≈ ' : ''}${formatTotals(totals)}`;
 }
@@ -123,9 +134,11 @@ export function formatTotals(totals: Money[]): string {
 }
 
 export type ReportRow = {
+  type: 'Expense' | 'Prize money';
   year: number;
   tournament: string;
   startDate: string; // YYYY-MM-DD or ''
+  /** Expense category, or the event and round. */
   category: string;
   amountCents: number;
   currency: string;
@@ -141,7 +154,7 @@ function csvCell(value: string): string {
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-// One line per purchase, oldest tournament first. The byte-order mark makes
+// One line per purchase or payout, oldest tournament first. The byte-order mark makes
 // Excel read accents and symbols correctly.
 export function expensesCsv(rows: ReportRow[]): string {
   const sorted = [...rows].sort(
@@ -150,12 +163,13 @@ export function expensesCsv(rows: ReportRow[]): string {
   // The converted columns only when something actually was converted.
   const converted = rows.some((r) => r.shownCurrency !== r.currency);
   const lines = [
-    ['Season', 'Tournament', 'Week of', 'Category', 'Amount', 'Currency', ...(converted ? ['Converted amount', 'Converted currency'] : []), 'Note'],
+    ['Season', 'Tournament', 'Week of', 'Type', 'Category', 'Amount', 'Currency', ...(converted ? ['Converted amount', 'Converted currency'] : []), 'Note'],
     ...sorted.map((r) => [
       String(r.year),
       r.tournament,
       r.startDate,
-      categoryLabel(r.category),
+      r.type,
+      r.category,
       (r.amountCents / 100).toFixed(2),
       r.currency,
       ...(converted ? [(r.shownCents / 100).toFixed(2), r.shownCurrency] : []),
@@ -163,4 +177,16 @@ export function expensesCsv(rows: ReportRow[]): string {
     ]),
   ];
   return `\uFEFF${lines.map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+/** Prize money minus expenses, per shown currency; losses come out negative. */
+export function formatNet(
+  prizes: Array<Shown & { currency: string }>,
+  expenses: Array<Shown & { currency: string }>
+): string {
+  const signed = [
+    ...prizes.map((r) => ({ currency: r.shownCurrency, amountCents: r.shownCents })),
+    ...expenses.map((r) => ({ currency: r.shownCurrency, amountCents: -r.shownCents })),
+  ];
+  return `${isConverted([...prizes, ...expenses]) ? '≈ ' : ''}${formatTotals(totalsByCurrency(signed))}`;
 }

@@ -1830,3 +1830,26 @@ li + li > .exp-item, li.exp-item + li.exp-item { border-top: 1px solid var(--bor
 .exp-currency + .exp-season, .exp-currency + .exp-season .exp-total { margin-top: 14px; }
 .exp-item__converted { display: block; text-align: right; font-size: 12px; font-weight: 500; color: var(--text-muted); }
 .exp-rate-note { margin: 12px 2px; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+
+.exp-stats { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 0 0 4px; }
+.exp-stats dt { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.exp-stats dd { margin: 0; font-size: 24px; font-weight: 800; color: var(--text-strong); line-height: 1.25; font-variant-numeric: tabular-nums; }
+.exp-heading { margin: 16px 0 8px; }
+.exp-controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 18px; }
+.exp-period__dates { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 10px 0 0; }
+.exp-period__dates label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.exp-period__dates .field-input { font-size: 16px; padding: 6px 8px; min-width: 130px; }
+.exp-period:has(.exp-period__dates) { flex-basis: 100%; }
+.result-card { margin: 14px 0 4px; padding: 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.result-card__title { margin: 0 0 10px; font-size: 15px; font-weight: 700; color: var(--text-strong); }
+.result-card__note { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+.result-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.result-row__event { flex: 0 0 62px; font-size: 14px; font-weight: 600; }
+.result-row__round { flex: 1 1 0; min-width: 0; font-size: 16px; }
+.result-row__manual { flex: 1 1 0; min-width: 0; display: flex; gap: 6px; }
+.result-row__manual select { flex: 0 0 78px; font-size: 16px; }
+.result-row__manual input { flex: 1 1 0; min-width: 0; font-size: 16px; }
+.result-row__manual .btn { flex: none; }
+.exp-item__edit { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.exp-item__pencil { color: var(--text-faint); font-size: 14px; }
+.exp-item--editing { background: var(--brand-soft); }

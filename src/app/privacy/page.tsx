@@ -58,7 +58,8 @@ export default function PrivacyPage() {
         </p>
         <p style={pStyle}>
           If you use expense tracking, we store the amounts, categories, currencies and notes you
-          enter against a tournament, linked to your account. Only you can see them, and we use
+          enter against a tournament, and any results and prize money you record, linked to your
+          account. Only you can see them, and we use
           them only to show them back to you.
         </p>
         <p style={pStyle}>
@@ -124,7 +125,7 @@ export default function PrivacyPage() {
         <p style={pStyle}>
           If you have an account, you can delete it any time from{' '}
           <a href="/account">My schedule</a>. That permanently erases your account, your saved
-          tournaments, your expenses and your sign-in records right away. Alert emails are a separate signup
+          tournaments, your expenses and results, and your sign-in records right away. Alert emails are a separate signup
           and keep their own unsubscribe link.
         </p>
       </section>

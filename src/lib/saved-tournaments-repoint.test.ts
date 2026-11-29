@@ -33,11 +33,19 @@ describe('repointSavedTournaments', () => {
     expect(update?.params).toEqual(['loser', 'winner']);
   });
 
+  it('moves players’ results onto the survivor', async () => {
+    const client = fakeClient(true);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await repointSavedTournaments(client as any, 'loser', 'winner');
+    const insert = client.calls.find((c) => c.sql.includes('insert into trip_results'));
+    expect(insert?.params).toEqual(['loser', 'winner']);
+  });
+
   it('does nothing before the accounts tables exist', async () => {
     const client = fakeClient(false);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await repointSavedTournaments(client as any, 'loser', 'winner');
-    expect(client.calls.some((c) => /insert|update/.test(c.sql))).toBe(false);
+    expect(client.calls.some((c) => /insert into|update trip/.test(c.sql))).toBe(false);
   });
 
   it('skips a self-merge without touching the database', async () => {

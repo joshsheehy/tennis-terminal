@@ -3,6 +3,7 @@ import {
   EXPENSE_CATEGORIES,
   convertCents,
   expensesCsv,
+  formatNet,
   formatShownTotal,
   showIn,
   formatMoney,
@@ -72,20 +73,20 @@ describe('categories', () => {
 
 describe('expensesCsv', () => {
   const row = (over: object) => ({
-    year: 2026, tournament: 'Brest', startDate: '2026-10-19', category: 'food',
+    type: 'Expense' as const, year: 2026, tournament: 'Brest', startDate: '2026-10-19', category: 'Food',
     amountCents: 1850, currency: 'EUR', note: null, shownCents: 2023, shownCurrency: 'USD', ...over,
   });
 
   it('writes one line per purchase, oldest week first, quoting where needed', () => {
     const csv = expensesCsv([
       row({ tournament: 'Ankara', startDate: '2026-11-23', note: 'Dinner, two "specials"' }),
-      row({ category: 'transportation', amountCents: 2500 }),
+      row({ category: 'Transportation', amountCents: 2500 }),
     ]);
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv.slice(1).split('\r\n')).toEqual([
-      'Season,Tournament,Week of,Category,Amount,Currency,Converted amount,Converted currency,Note',
-      '2026,Brest,2026-10-19,Transportation,25.00,EUR,20.23,USD,',
-      '2026,Ankara,2026-11-23,Food,18.50,EUR,20.23,USD,"Dinner, two ""specials"""',
+      'Season,Tournament,Week of,Type,Category,Amount,Currency,Converted amount,Converted currency,Note',
+      '2026,Brest,2026-10-19,Expense,Transportation,25.00,EUR,20.23,USD,',
+      '2026,Ankara,2026-11-23,Expense,Food,18.50,EUR,20.23,USD,"Dinner, two ""specials"""',
       '',
     ]);
   });
@@ -121,9 +122,21 @@ describe('display currency', () => {
 
 it('leaves the converted columns out of a spreadsheet with nothing converted', () => {
   const csv = expensesCsv([{
-    year: 2026, tournament: 'Brest', startDate: '2026-10-19', category: 'food',
+    type: 'Prize money', year: 2026, tournament: 'Brest', startDate: '2026-10-19', category: 'Singles · Winner',
     amountCents: 1850, currency: 'EUR', note: null, shownCents: 1850, shownCurrency: 'EUR',
   }]);
   expect(csv).toContain('Amount,Currency,Note');
-  expect(csv).toContain('Food,18.50,EUR,\r\n');
+  expect(csv).toContain('Prize money,Singles · Winner,18.50,EUR,\r\n');
+});
+
+describe('formatNet', () => {
+  const m = (currency: string, shownCents: number, shownCurrency = currency) => ({ currency, shownCents, shownCurrency });
+  it('takes expenses from prize money, going negative on a losing week', () => {
+    expect(formatNet([m('USD', 91000)], [m('USD', 62000)])).toBe('$290');
+    expect(formatNet([m('USD', 31000)], [m('USD', 62000)])).toBe('-$310');
+    expect(formatNet([m('EUR', 91000, 'USD')], [m('USD', 11000)])).toBe('≈ $800');
+  });
+  it('keeps currencies apart when nothing is converted', () => {
+    expect(formatNet([m('EUR', 91000)], [m('USD', 21240)])).toBe('€910 · -$212.40');
+  });
 });
