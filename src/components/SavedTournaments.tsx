@@ -39,9 +39,12 @@ function badge(start: string | null): { month: string; day: string } {
 export default function SavedTournaments({
   groups,
   initialTab,
+  spentOn = {},
 }: {
   groups: Record<Tab, Row[]>;
   initialTab: Tab;
+  /** Formatted expense total per edition id, where anything was logged. */
+  spentOn?: Record<string, string>;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -136,6 +139,10 @@ export default function SavedTournaments({
                     {removing === r.editionId ? '…' : 'Remove'}
                   </button>
                 )}
+                <a href={`/expenses/${r.editionId}`} className="saved-row__expenses">
+                  <span>Expenses</span>
+                  <span className="saved-row__spent">{spentOn[r.editionId] ?? '+ Add'} ›</span>
+                </a>
               </li>
             );
           })}

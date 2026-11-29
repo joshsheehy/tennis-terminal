@@ -1,0 +1,42 @@
+import type { Metadata } from 'next';
+import { notFound, redirect } from 'next/navigation';
+import ExpenseTracker from '@/components/ExpenseTracker';
+import { parseEditionIds } from '@/lib/auth-core';
+import { currentUserFromCookies } from '@/lib/auth-request';
+import { getEditionsWithCutoffsByIds } from '@/lib/db';
+import { listExpenses } from '@/lib/expenses';
+
+export const dynamic = 'force-dynamic';
+export const metadata: Metadata = { title: 'Expenses', robots: { index: false } };
+
+const fmtDay = (d: string | Date | null) =>
+  d ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(d)) : null;
+
+export default async function TournamentExpensesPage({ params }: { params: Promise<{ editionId: string }> }) {
+  const [editionId] = parseEditionIds([(await params).editionId]);
+  if (!editionId) notFound();
+  const user = await currentUserFromCookies();
+  if (!user) redirect(`/login?next=${encodeURIComponent(`/expenses/${editionId}`)}`);
+
+  const [rows, expenses] = await Promise.all([
+    getEditionsWithCutoffsByIds([editionId]),
+    listExpenses(user.id, editionId),
+  ]);
+  if (!rows.length) notFound();
+  const e = rows[0].edition;
+  const dates = [fmtDay(e.start_date), fmtDay(e.end_date)].filter(Boolean).join(' – ');
+
+  return (
+    <main className="page page--slim">
+      <a href="/account" className="back-link">← Back to Saved</a>
+      <h1 className="page-title" style={{ margin: '8px 0 4px' }}>{e.name.replace(/,\s*[A-Z]{2}$/, '')}</h1>
+      <p className="page-lede" style={{ marginBottom: 18 }}>
+        {[dates, e.level].filter(Boolean).join(' · ')}
+      </p>
+      <ExpenseTracker editionId={editionId} initial={expenses} />
+      <p className="page-footnote" style={{ marginTop: 18 }}>
+        Only you can see this. <a href="/expenses">See your season totals</a>
+      </p>
+    </main>
+  );
+}

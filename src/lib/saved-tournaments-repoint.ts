@@ -15,14 +15,27 @@ export async function savedTournamentsTableExists(client: Queryable): Promise<bo
   return Boolean(result.rows[0]?.present);
 }
 
-// Move saves from `fromEditionId` onto `toEditionId`. Someone who had saved
-// both keeps a single row. No-op when the table hasn't been created yet.
+// Players' trip expenses hang off the edition the same way, so they move too.
+async function repointExpenses(client: Queryable, fromEditionId: string, toEditionId: string): Promise<void> {
+  const result = await client.query<{ present: boolean }>(
+    `select to_regclass('public.trip_expenses') is not null as present`
+  );
+  if (!result.rows[0]?.present) return;
+  await client.query(`update trip_expenses set edition_id = $2::uuid where edition_id = $1::uuid`, [
+    fromEditionId,
+    toEditionId,
+  ]);
+}
+
+// Move saves (and expenses) from `fromEditionId` onto `toEditionId`. Someone
+// who had saved both keeps a single save. No-op for tables not created yet.
 export async function repointSavedTournaments(
   client: Queryable,
   fromEditionId: string,
   toEditionId: string
 ): Promise<void> {
   if (fromEditionId === toEditionId) return;
+  await repointExpenses(client, fromEditionId, toEditionId);
   if (!(await savedTournamentsTableExists(client))) return;
   await client.query(
     `insert into saved_tournaments (user_id, edition_id, created_at)

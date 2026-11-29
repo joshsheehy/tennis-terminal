@@ -15,12 +15,13 @@ export const NAV_LINKS: readonly { key: NavKey; href: string; label: string }[] 
 export function isNavActive(href: string, pathname: string): boolean {
   if (href === '/') return pathname === '/';
   if (href === '/cuts') return pathname.startsWith('/cuts') || pathname.startsWith('/tournaments');
-  if (href === '/account') return pathname.startsWith('/account') || pathname.startsWith('/login');
+  if (href === '/account') return ['/account', '/login', '/expenses'].some((p) => pathname.startsWith(p));
   return pathname.startsWith(href);
 }
 
 // The iOS app's top bar shows the current screen's name instead of the logo.
 export function screenTitle(pathname: string): string {
+  if (pathname.startsWith('/expenses')) return 'Expenses'; // under the Saved tab
   const tab = NAV_LINKS.find((l) => isNavActive(l.href, pathname));
   if (tab) return tab.label;
   if (pathname.startsWith('/schedule')) return 'Schedule';

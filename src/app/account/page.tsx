@@ -9,6 +9,8 @@ import { currentUserFromCookies } from '@/lib/auth-request';
 import { getEditionsWithCutoffsByIds } from '@/lib/db';
 import { APP_USER_AGENT_TOKEN } from '@/lib/nav';
 import { defaultTab, groupSaved, phaseOf, relativeLabel, type SavedItem, type Tab } from '@/lib/saved-schedule';
+import { listExpenses } from '@/lib/expenses';
+import { formatTotals, totalsByCurrency } from '@/lib/expenses-core';
 import { getAlertPrefsForEmail } from '@/lib/subscribers';
 
 export const dynamic = 'force-dynamic';
@@ -32,12 +34,18 @@ export default async function AccountPage() {
   const user = await currentUserFromCookies();
   if (!user) redirect('/login?next=/account');
 
-  const [ids, alertsToken, alertPrefs] = await Promise.all([
+  const [ids, alertsToken, alertPrefs, expenses] = await Promise.all([
     listSavedEditionIds(user.id),
     alertsTokenForEmail(user.email),
     // Only for the alerts offer; a failed lookup just means no offer.
     getAlertPrefsForEmail(user.email).catch(() => null),
+    // A failed lookup hides the totals, not the schedule.
+    listExpenses(user.id).catch(() => []),
   ]);
+  const spentOn: Record<string, string> = {};
+  for (const id of new Set(expenses.map((x) => x.editionId))) {
+    spentOn[id] = formatTotals(totalsByCurrency(expenses.filter((x) => x.editionId === id)));
+  }
   const rows = await getEditionsWithCutoffsByIds(ids);
   const inApp = ((await headers()).get('user-agent') ?? '').includes(APP_USER_AGENT_TOKEN);
   const today = new Date().toISOString().slice(0, 10);
@@ -70,7 +78,16 @@ export default async function AccountPage() {
       {/* Any stored preferences — even email switched off — mean they've already chosen. */}
       {alertPrefs && !alertPrefs.exists && <AlertOffer email={user.email} />}
 
-      <SavedTournaments groups={withLabels} initialTab={defaultTab(grouped)} />
+      <a href="/expenses" className="exp-summary">
+        <span className="exp-summary__label">Expenses</span>
+        <span className="exp-summary__value">
+          {/* Everything logged; the report splits it by season. */}
+          {expenses.length ? formatTotals(totalsByCurrency(expenses)) : 'Track your costs'}
+        </span>
+        <span aria-hidden="true">›</span>
+      </a>
+
+      <SavedTournaments groups={withLabels} initialTab={defaultTab(grouped)} spentOn={spentOn} />
 
       <section className="account-box">
         <h2 className="section-title">Account</h2>

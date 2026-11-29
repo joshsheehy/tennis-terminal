@@ -1,0 +1,16 @@
+-- Private trip expenses per account and tournament week. Amounts are whole
+-- hundredths in the currency paid (no conversion). Also created lazily by
+-- ensureExpenseTables() (src/lib/expenses.ts). The merge tools move rows to
+-- the surviving edition (src/lib/saved-tournaments-repoint.ts).
+
+create table if not exists trip_expenses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  edition_id uuid not null references tournament_editions(id) on delete cascade,
+  category text not null,
+  amount_cents bigint not null check (amount_cents > 0),
+  currency text not null,
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists trip_expenses_user_idx on trip_expenses (user_id, edition_id);

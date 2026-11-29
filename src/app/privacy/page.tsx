@@ -34,7 +34,7 @@ export default function PrivacyPage() {
         Privacy Policy
       </h1>
       <p className="page-lede" style={{ marginBottom: 28, fontSize: 15 }}>
-        Last updated October 27, 2026. TennisCuts (tenniscuts.com) is a schedule and
+        Last updated November 29, 2026. TennisCuts (tenniscuts.com) is a schedule and
         entry-cutoff tracker for pro tennis. This page explains what we collect, why, and how to
         control it — in plain language, not legalese.
       </p>
@@ -55,6 +55,11 @@ export default function PrivacyPage() {
           address, the tournaments you save, and when you last signed in. Signing in works with a
           one-time code we email you, so there are no passwords. To stop people from spamming
           sign-in emails, we also keep the IP address each code was requested from.
+        </p>
+        <p style={pStyle}>
+          If you use expense tracking, we store the amounts, categories, currencies and notes you
+          enter against a tournament, linked to your account. Only you can see them, and we use
+          them only to show them back to you.
         </p>
         <p style={pStyle}>
           If you turn on push notifications in the TennisCuts iPhone app, we store the device
@@ -118,7 +123,7 @@ export default function PrivacyPage() {
         <p style={pStyle}>
           If you have an account, you can delete it any time from{' '}
           <a href="/account">My schedule</a>. That permanently erases your account, your saved
-          tournaments, and your sign-in records right away. Alert emails are a separate signup
+          tournaments, your expenses and your sign-in records right away. Alert emails are a separate signup
           and keep their own unsubscribe link.
         </p>
       </section>

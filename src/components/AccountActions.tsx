@@ -43,7 +43,7 @@ export default function AccountActions() {
         </button>
       ) : (
         <div className="account-actions__confirm" role="group" aria-label="Confirm account deletion">
-          <p>This permanently deletes your account and saved tournaments. Email alerts are separate and stay on.</p>
+          <p>This permanently deletes your account, saved tournaments and expenses. Email alerts are separate and stay on.</p>
           <div className="account-actions__row">
             <button type="button" className="btn btn--danger" onClick={deleteAccount} disabled={busy}>
               {busy ? 'Deleting…' : 'Delete permanently'}
