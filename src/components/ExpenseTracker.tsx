@@ -6,13 +6,15 @@ import {
   CURRENCIES,
   EXPENSE_CATEGORIES,
   NOTE_MAX,
+  AS_PAID,
   formatMoney,
-  formatTotals,
+  formatShownTotal,
+  isConverted,
   parseAmount,
-  totalsByCurrency,
-  type Expense,
   type ExpenseCategory,
+  type ShownExpense,
 } from '@/lib/expenses-core';
+import CurrencySelect from '@/components/CurrencySelect';
 
 // One tournament week's expenses: the total, a quick-add form (pick a
 // category, type the amount) and the list grouped by category. The currency
@@ -34,7 +36,16 @@ const ICONS: Record<ExpenseCategory, string> = {
 // Two names are too long for a quarter of a phone's width.
 const SHORT: Partial<Record<ExpenseCategory, string>> = { transportation: 'Transport', misc: 'Misc' };
 
-export default function ExpenseTracker({ editionId, initial }: { editionId: string; initial: Expense[] }) {
+export default function ExpenseTracker({
+  editionId,
+  initial,
+  display,
+}: {
+  editionId: string;
+  initial: ShownExpense[];
+  /** The currency totals are shown in, or AS_PAID. */
+  display: string;
+}) {
   const [expenses, setExpenses] = useState(initial);
   const [category, setCategory] = useState<ExpenseCategory>('flights');
   const [amount, setAmount] = useState('');
@@ -67,7 +78,7 @@ export default function ExpenseTracker({ editionId, initial }: { editionId: stri
     if (parseAmount(amount) === null) return setError('Enter an amount, like 45 or 45.50.');
     setBusy(true);
     setError(null);
-    const result = await accountApi<{ expense: Expense }>('/api/expenses', 'POST', {
+    const result = await accountApi<{ expense: ShownExpense }>('/api/expenses', 'POST', {
       editionId,
       category,
       amount,
@@ -95,8 +106,9 @@ export default function ExpenseTracker({ editionId, initial }: { editionId: stri
       <div className="exp-total">
         <span className="exp-total__label">Tournament total</span>
         <span className="exp-total__value" data-testid="exp-total">
-          {expenses.length ? formatTotals(totalsByCurrency(expenses)) : formatMoney(0, currency)}
+          {expenses.length ? formatShownTotal(expenses) : formatMoney(0, display === AS_PAID ? currency : display)}
         </span>
+        <CurrencySelect value={display} />
       </div>
 
       <form className="exp-form" onSubmit={add}>
@@ -153,6 +165,10 @@ export default function ExpenseTracker({ editionId, initial }: { editionId: stri
         )}
       </form>
 
+      {isConverted(expenses) && (
+        <p className="exp-rate-note">Converted at the exchange rate on the day you logged each cost. Your bank&rsquo;s rate may differ a little.</p>
+      )}
+
       {expenses.length === 0 ? (
         <p className="saved__empty">Nothing logged yet for this tournament.</p>
       ) : (
@@ -163,13 +179,18 @@ export default function ExpenseTracker({ editionId, initial }: { editionId: stri
             <section key={c.key} className="exp-group">
               <h2 className="exp-group__head">
                 <span>{c.label}</span>
-                <span>{formatTotals(totalsByCurrency(rows))}</span>
+                <span>{formatShownTotal(rows)}</span>
               </h2>
               <ul className="saved-list">
                 {rows.map((x) => (
                   <li key={x.id} className="exp-item">
                     <span className="exp-item__note">{x.note ?? c.label}</span>
-                    <span className="exp-item__amount">{formatMoney(x.amountCents, x.currency)}</span>
+                    <span className="exp-item__amount">
+                      {formatMoney(x.amountCents, x.currency)}
+                      {x.shownCurrency !== x.currency && (
+                        <small className="exp-item__converted">≈ {formatMoney(x.shownCents, x.shownCurrency)}</small>
+                      )}
+                    </span>
                     <button
                       type="button"
                       className="exp-item__remove"

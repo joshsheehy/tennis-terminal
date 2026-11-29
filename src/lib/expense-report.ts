@@ -3,9 +3,10 @@ import { listExpenses } from './expenses';
 import {
   EXPENSE_CATEGORIES,
   expensesCsv,
-  formatTotals,
-  totalsByCurrency,
+  formatShownTotal,
+  isConverted,
   type ReportRow,
+  type ShownExpense,
 } from './expenses-core';
 
 // The season report email: totals in the message, every purchase in an
@@ -20,20 +21,20 @@ export async function expenseReportEmail(userId: string, year: number) {
   const editions = await getEditionsWithCutoffsByIds([...new Set(expenses.map((x) => x.editionId))]);
   const byId = new Map(editions.map(({ edition }) => [edition.edition_id, edition]));
 
-  const rows: ReportRow[] = expenses.flatMap((x) => {
+  const rows: Array<ReportRow & ShownExpense> = expenses.flatMap((x) => {
     const edition = byId.get(x.editionId);
     if (!edition || edition.year !== year) return [];
     return [{ ...x, year, tournament: edition.name.replace(/,\s*[A-Z]{2}$/, ''), startDate: isoDay(edition.start_date) }];
   });
   if (!rows.length) return null;
 
-  const total = formatTotals(totalsByCurrency(rows));
+  const total = formatShownTotal(rows);
   const categories = EXPENSE_CATEGORIES.flatMap((c) => {
     const inCategory = rows.filter((r) => r.category === c.key);
-    return inCategory.length ? [[c.label, formatTotals(totalsByCurrency(inCategory))]] : [];
+    return inCategory.length ? [[c.label, formatShownTotal(inCategory)]] : [];
   });
   const names = [...new Set([...rows].sort((a, b) => a.startDate.localeCompare(b.startDate)).map((r) => r.tournament))];
-  const tournaments = names.map((n) => [n, formatTotals(totalsByCurrency(rows.filter((r) => r.tournament === n)))]);
+  const tournaments = names.map((n) => [n, formatShownTotal(rows.filter((r) => r.tournament === n))]);
 
   const table = (title: string, lines: string[][]) =>
     `<h3 style="margin:20px 0 6px">${title}</h3><table style="border-collapse:collapse">${lines
@@ -45,7 +46,7 @@ export async function expenseReportEmail(userId: string, year: number) {
     html: `<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;color:#151412">
 <h2 style="margin:0 0 4px">${year} expenses</h2><p style="font-size:22px;margin:0"><strong>${esc(total)}</strong></p>
 ${table('By category', categories)}${table('By tournament', tournaments)}
-<p style="margin-top:20px;color:#6b665e;font-size:13px">Every purchase is in the attached spreadsheet. Amounts are in the currency paid.</p></div>`,
+<p style="margin-top:20px;color:#6b665e;font-size:13px">Every purchase is in the attached spreadsheet, with the amount paid${isConverted(rows) ? ' and the converted amount. Conversions use the rate on the day each cost was logged' : ''}.</p></div>`,
     text: [`${year} expenses: ${total}`, '', 'By category', ...categories.map((l) => l.join(': ')), '', 'By tournament', ...tournaments.map((l) => l.join(': '))].join('\n'),
     attachments: [{ filename: `tenniscuts-expenses-${year}.csv`, content: Buffer.from(expensesCsv(rows), 'utf8').toString('base64') }],
   };

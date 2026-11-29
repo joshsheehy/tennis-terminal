@@ -1824,3 +1824,9 @@ li + li > .exp-item, li.exp-item + li.exp-item { border-top: 1px solid var(--bor
 .exp-report { margin: -4px 0 4px; }
 .exp-report .btn { width: 100%; }
 .exp-report p { margin: 8px 2px 0; }
+
+.exp-currency { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.exp-currency .field-input { width: auto; padding: 5px 10px; font-size: 16px; font-weight: 700; color: var(--brand-ink); }
+.exp-currency + .exp-season, .exp-currency + .exp-season .exp-total { margin-top: 14px; }
+.exp-item__converted { display: block; text-align: right; font-size: 12px; font-weight: 500; color: var(--text-muted); }
+.exp-rate-note { margin: 12px 2px; font-size: 12px; line-height: 1.45; color: var(--text-muted); }

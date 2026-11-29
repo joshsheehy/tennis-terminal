@@ -1,6 +1,7 @@
 import { pool } from './db';
 import { ensureAccountTables } from './accounts';
-import type { Expense, ExpenseCategory } from './expenses-core';
+import { AS_PAID, DEFAULT_DISPLAY, showIn, type Expense, type ExpenseCategory, type ShownExpense } from './expenses-core';
+import { ratesForDays } from './fx';
 
 // A player's private trip expenses, one row per purchase, tied to the
 // tournament week it was spent on. Every query is scoped by user_id. Rows
@@ -26,6 +27,8 @@ export function ensureExpenseTables(): Promise<void> {
       );
     `);
     await pool.query(`create index if not exists trip_expenses_user_idx on trip_expenses (user_id, edition_id);`);
+    // The currency the player wants totals in; null means the default.
+    await pool.query(`alter table users add column if not exists expense_currency text;`);
   })().catch((error) => {
     ensured = null;
     throw error;
@@ -40,20 +43,44 @@ type Row = {
   amount_cents: string; // bigint arrives as text
   currency: string;
   note: string | null;
+  day: string;
 };
 
-const toExpense = (r: Row): Expense => ({
+const toExpense = (r: Row): Expense & { day: string } => ({
   id: r.id,
   editionId: r.edition_id,
   category: r.category,
   amountCents: Number(r.amount_cents),
   currency: r.currency,
   note: r.note,
+  day: r.day,
 });
 
-const COLUMNS = 'id, edition_id, category, amount_cents, currency, note';
+// `day` (when it was logged) picks the exchange rate.
+const COLUMNS = `id, edition_id, category, amount_cents, currency, note,
+  to_char(created_at at time zone 'UTC', 'YYYY-MM-DD') as day`;
 
-export async function listExpenses(userId: string, editionId?: string): Promise<Expense[]> {
+export async function getDisplayCurrency(userId: string): Promise<string> {
+  await ensureExpenseTables();
+  const result = await pool.query<{ expense_currency: string | null }>(`select expense_currency from users where id = $1`, [userId]);
+  return result.rows[0]?.expense_currency ?? DEFAULT_DISPLAY;
+}
+
+export async function setDisplayCurrency(userId: string, currency: string): Promise<void> {
+  await ensureExpenseTables();
+  await pool.query(`update users set expense_currency = $2 where id = $1`, [userId, currency]);
+}
+
+// Add the amounts in the player's chosen currency. If rates can't be had, the
+// amounts stay as paid rather than failing the page.
+async function withShown(userId: string, expenses: Array<Expense & { day: string }>): Promise<ShownExpense[]> {
+  const display = await getDisplayCurrency(userId);
+  const foreign = display === AS_PAID ? [] : expenses.filter((x) => x.currency !== display);
+  const rates = await ratesForDays(foreign.map((x) => x.day)).catch(() => new Map());
+  return expenses.map((x) => showIn(x, display, rates.get(x.day)));
+}
+
+export async function listExpenses(userId: string, editionId?: string): Promise<ShownExpense[]> {
   await ensureExpenseTables();
   const result = await pool.query<Row>(
     `select ${COLUMNS} from trip_expenses
@@ -61,14 +88,11 @@ export async function listExpenses(userId: string, editionId?: string): Promise<
       order by created_at desc`,
     [userId, editionId ?? null]
   );
-  return result.rows.map(toExpense);
+  return withShown(userId, result.rows.map(toExpense));
 }
 
 // Null when the tournament doesn't exist.
-export async function addExpense(
-  userId: string,
-  expense: Omit<Expense, 'id'>
-): Promise<Expense | null> {
+export async function addExpense(userId: string, expense: Omit<Expense, 'id'>): Promise<ShownExpense | null> {
   await ensureExpenseTables();
   const result = await pool.query<Row>(
     `insert into trip_expenses (user_id, edition_id, category, amount_cents, currency, note)
@@ -76,7 +100,7 @@ export async function addExpense(
      returning ${COLUMNS}`,
     [userId, expense.editionId, expense.category, expense.amountCents, expense.currency, expense.note]
   );
-  return result.rows[0] ? toExpense(result.rows[0]) : null;
+  return result.rows[0] ? (await withShown(userId, [toExpense(result.rows[0])]))[0] : null;
 }
 
 export async function removeExpense(userId: string, id: string): Promise<boolean> {

@@ -4,7 +4,7 @@ import ExpenseTracker from '@/components/ExpenseTracker';
 import { parseEditionIds } from '@/lib/auth-core';
 import { currentUserFromCookies } from '@/lib/auth-request';
 import { getEditionsWithCutoffsByIds } from '@/lib/db';
-import { listExpenses } from '@/lib/expenses';
+import { getDisplayCurrency, listExpenses } from '@/lib/expenses';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Expenses', robots: { index: false } };
@@ -18,9 +18,10 @@ export default async function TournamentExpensesPage({ params }: { params: Promi
   const user = await currentUserFromCookies();
   if (!user) redirect(`/login?next=${encodeURIComponent(`/expenses/${editionId}`)}`);
 
-  const [rows, expenses] = await Promise.all([
+  const [rows, expenses, display] = await Promise.all([
     getEditionsWithCutoffsByIds([editionId]),
     listExpenses(user.id, editionId),
+    getDisplayCurrency(user.id),
   ]);
   if (!rows.length) notFound();
   const e = rows[0].edition;
@@ -33,7 +34,7 @@ export default async function TournamentExpensesPage({ params }: { params: Promi
       <p className="page-lede" style={{ marginBottom: 18 }}>
         {[dates, e.level].filter(Boolean).join(' · ')}
       </p>
-      <ExpenseTracker editionId={editionId} initial={expenses} />
+      <ExpenseTracker editionId={editionId} initial={expenses} display={display} />
       <p className="page-footnote" style={{ marginTop: 18 }}>
         Only you can see this. <a href="/expenses">See your season totals</a>
       </p>

@@ -10,7 +10,7 @@ import { getEditionsWithCutoffsByIds } from '@/lib/db';
 import { APP_USER_AGENT_TOKEN } from '@/lib/nav';
 import { defaultTab, groupSaved, phaseOf, relativeLabel, type SavedItem, type Tab } from '@/lib/saved-schedule';
 import { listExpenses } from '@/lib/expenses';
-import { formatMoney, formatTotals, totalsByCurrency } from '@/lib/expenses-core';
+import { formatShownTotal } from '@/lib/expenses-core';
 import { getAlertPrefsForEmail } from '@/lib/subscribers';
 
 export const dynamic = 'force-dynamic';
@@ -44,7 +44,8 @@ export default async function AccountPage() {
   ]);
   const spentOn: Record<string, string[]> = {};
   for (const id of new Set(expenses.map((x) => x.editionId))) {
-    spentOn[id] = totalsByCurrency(expenses.filter((x) => x.editionId === id)).map((t) => formatMoney(t.cents, t.currency));
+    // One line per currency when shown as paid.
+    spentOn[id] = formatShownTotal(expenses.filter((x) => x.editionId === id)).split(' · ');
   }
   const rows = await getEditionsWithCutoffsByIds(ids);
   const inApp = ((await headers()).get('user-agent') ?? '').includes(APP_USER_AGENT_TOKEN);
@@ -82,7 +83,7 @@ export default async function AccountPage() {
         <span className="exp-summary__label">Expenses</span>
         <span className="exp-summary__value">
           {/* Everything logged; the report splits it by season. */}
-          {expenses.length ? formatTotals(totalsByCurrency(expenses)) : 'Track your costs'}
+          {expenses.length ? formatShownTotal(expenses) : 'Track your costs'}
         </span>
         <span aria-hidden="true">›</span>
       </a>

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   EXPENSE_CATEGORIES,
+  convertCents,
   expensesCsv,
+  formatShownTotal,
+  showIn,
   formatMoney,
   formatTotals,
   isCurrency,
@@ -70,7 +73,7 @@ describe('categories', () => {
 describe('expensesCsv', () => {
   const row = (over: object) => ({
     year: 2026, tournament: 'Brest', startDate: '2026-10-19', category: 'food',
-    amountCents: 1850, currency: 'EUR', note: null, ...over,
+    amountCents: 1850, currency: 'EUR', note: null, shownCents: 2023, shownCurrency: 'USD', ...over,
   });
 
   it('writes one line per purchase, oldest week first, quoting where needed', () => {
@@ -80,14 +83,38 @@ describe('expensesCsv', () => {
     ]);
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv.slice(1).split('\r\n')).toEqual([
-      'Season,Tournament,Week of,Category,Amount,Currency,Note',
-      '2026,Brest,2026-10-19,Transportation,25.00,EUR,',
-      '2026,Ankara,2026-11-23,Food,18.50,EUR,"Dinner, two ""specials"""',
+      'Season,Tournament,Week of,Category,Amount,Currency,Converted amount,Converted currency,Note',
+      '2026,Brest,2026-10-19,Transportation,25.00,EUR,20.23,USD,',
+      '2026,Ankara,2026-11-23,Food,18.50,EUR,20.23,USD,"Dinner, two ""specials"""',
       '',
     ]);
   });
 
   it('stops a note being run as a spreadsheet formula', () => {
     expect(expensesCsv([row({ note: '=HYPERLINK("x")' })])).toContain(`"'=HYPERLINK(""x"")"`);
+  });
+});
+
+describe('display currency', () => {
+  const rates = { USD: 1, EUR: 0.8, TRY: 40 };
+  const paid = (currency: string, amountCents: number) => ({
+    id: currency, editionId: 'e', category: 'food' as const, amountCents, currency, note: null, day: '2026-11-24',
+  });
+
+  it('converts through the dollar rates of that day', () => {
+    expect(convertCents(8000, 'EUR', 'USD', rates)).toBe(10000);
+    expect(convertCents(4000, 'TRY', 'EUR', rates)).toBe(80);
+    expect(convertCents(500, 'EUR', 'EUR', undefined)).toBe(500);
+    expect(convertCents(500, 'EUR', 'USD', undefined)).toBeNull();
+  });
+
+  it('adds up in the chosen currency and marks it approximate', () => {
+    const rows = [showIn(paid('EUR', 8000), 'USD', rates), showIn(paid('USD', 500), 'USD', rates)];
+    expect(formatShownTotal(rows)).toBe('≈ $105');
+  });
+
+  it('leaves amounts as paid when asked, or when a rate is missing', () => {
+    expect(formatShownTotal([showIn(paid('EUR', 8000), 'PAID', rates), showIn(paid('USD', 500), 'PAID', rates)])).toBe('€80 · $5');
+    expect(formatShownTotal([showIn(paid('EUR', 8000), 'USD', undefined)])).toBe('€80');
   });
 });

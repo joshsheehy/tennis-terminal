@@ -35,6 +35,41 @@ export type Expense = {
   note: string | null;
 };
 
+// A stored expense plus how to show it in the player's chosen currency (the
+// same as paid when they chose "as paid" or no rate was available).
+export type ShownExpense = Expense & { day: string; shownCents: number; shownCurrency: string };
+
+/** Units of each currency per US dollar. */
+export type Rates = Record<string, number>;
+
+export const AS_PAID = 'PAID';
+export const DEFAULT_DISPLAY = 'USD';
+
+export function isDisplayCurrency(value: unknown): value is string {
+  return value === AS_PAID || isCurrency(value);
+}
+
+export function convertCents(cents: number, from: string, to: string, rates: Rates | undefined): number | null {
+  if (from === to) return cents;
+  if (!rates?.[from] || !rates[to]) return null;
+  return Math.round((cents / rates[from]) * rates[to]);
+}
+
+export function showIn(expense: Expense & { day: string }, display: string, rates: Rates | undefined): ShownExpense {
+  const converted = display === AS_PAID ? null : convertCents(expense.amountCents, expense.currency, display, rates);
+  return converted === null
+    ? { ...expense, shownCents: expense.amountCents, shownCurrency: expense.currency }
+    : { ...expense, shownCents: converted, shownCurrency: display };
+}
+
+export const isConverted = (rows: ShownExpense[]) => rows.some((r) => r.shownCurrency !== r.currency);
+
+/** Totals in the shown currency; "≈" marks anything that was converted. */
+export function formatShownTotal(rows: ShownExpense[]): string {
+  const totals = totalsByCurrency(rows.map((r) => ({ currency: r.shownCurrency, amountCents: r.shownCents })));
+  return `${isConverted(rows) ? '≈ ' : ''}${formatTotals(totals)}`;
+}
+
 export function isExpenseCategory(value: unknown): value is ExpenseCategory {
   return EXPENSE_CATEGORIES.some((c) => c.key === value);
 }
@@ -95,6 +130,8 @@ export type ReportRow = {
   amountCents: number;
   currency: string;
   note: string | null;
+  shownCents: number;
+  shownCurrency: string;
 };
 
 // A spreadsheet cell. Text that a spreadsheet would run as a formula (a note
@@ -111,7 +148,7 @@ export function expensesCsv(rows: ReportRow[]): string {
     (a, b) => a.startDate.localeCompare(b.startDate) || a.tournament.localeCompare(b.tournament)
   );
   const lines = [
-    ['Season', 'Tournament', 'Week of', 'Category', 'Amount', 'Currency', 'Note'],
+    ['Season', 'Tournament', 'Week of', 'Category', 'Amount', 'Currency', 'Converted amount', 'Converted currency', 'Note'],
     ...sorted.map((r) => [
       String(r.year),
       r.tournament,
@@ -119,6 +156,8 @@ export function expensesCsv(rows: ReportRow[]): string {
       categoryLabel(r.category),
       (r.amountCents / 100).toFixed(2),
       r.currency,
+      (r.shownCents / 100).toFixed(2),
+      r.shownCurrency,
       r.note ?? '',
     ]),
   ];

@@ -14,3 +14,8 @@ create table if not exists trip_expenses (
   created_at timestamptz not null default now()
 );
 create index if not exists trip_expenses_user_idx on trip_expenses (user_id, edition_id);
+
+-- The currency the player wants totals shown in (null = USD, 'PAID' = no
+-- conversion), and one row of exchange rates per day (src/lib/fx.ts).
+alter table users add column if not exists expense_currency text;
+create table if not exists fx_rates (day date primary key, rates jsonb not null);

@@ -23,6 +23,7 @@ const PUBLIC_API_PATHS = new Set([
   // Signed-in only (checked in the route): the player's trip expenses.
   '/api/expenses',
   '/api/expenses/report',
+  '/api/expenses/currency',
   '/api/account',
   // Read-only search over the public schedule (Saved page's Add picker).
   '/api/tournament-search',

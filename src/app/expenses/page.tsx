@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import CurrencySelect from '@/components/CurrencySelect';
 import EmailReportButton from '@/components/EmailReportButton';
 import { currentUserFromCookies } from '@/lib/auth-request';
 import { getEditionsWithCutoffsByIds } from '@/lib/db';
-import { listExpenses } from '@/lib/expenses';
-import { EXPENSE_CATEGORIES, formatTotals, totalsByCurrency, type Expense } from '@/lib/expenses-core';
+import { getDisplayCurrency, listExpenses } from '@/lib/expenses';
+import { EXPENSE_CATEGORIES, formatShownTotal, isConverted, type ShownExpense } from '@/lib/expenses-core';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Expenses', robots: { index: false } };
@@ -14,7 +15,7 @@ export default async function ExpensesPage() {
   const user = await currentUserFromCookies();
   if (!user) redirect('/login?next=/expenses');
 
-  const expenses = await listExpenses(user.id);
+  const [expenses, display] = await Promise.all([listExpenses(user.id), getDisplayCurrency(user.id)]);
   const editions = await getEditionsWithCutoffsByIds([...new Set(expenses.map((x) => x.editionId))]);
   const byId = new Map(editions.map(({ edition }) => [edition.edition_id, edition]));
   const years = [...new Set(editions.map(({ edition }) => edition.year))].sort((a, b) => b - a);
@@ -26,7 +27,8 @@ export default async function ExpensesPage() {
   return (
     <main className="page page--slim">
       <a href="/account" className="back-link">← Back to Saved</a>
-      <h1 className="page-title" style={{ margin: '8px 0 16px' }}>Expenses</h1>
+      <h1 className="page-title" style={{ margin: '8px 0 10px' }}>Expenses</h1>
+      {years.length > 0 && <CurrencySelect value={display} />}
 
       {years.length === 0 && (
         <p className="saved__empty">
@@ -37,7 +39,7 @@ export default async function ExpensesPage() {
 
       {years.map((year) => {
         const rows = expenses.filter((x) => byId.get(x.editionId)?.year === year);
-        const perEdition = new Map<string, Expense[]>();
+        const perEdition = new Map<string, ShownExpense[]>();
         for (const x of rows) perEdition.set(x.editionId, [...(perEdition.get(x.editionId) ?? []), x]);
         const tournaments = [...perEdition].sort(([a], [b]) => startOf(b) - startOf(a));
         return (
@@ -46,7 +48,7 @@ export default async function ExpensesPage() {
               <span className="exp-total__label">
                 {year} season · {tournaments.length} tournament{tournaments.length === 1 ? '' : 's'}
               </span>
-              <span className="exp-total__value">{formatTotals(totalsByCurrency(rows))}</span>
+              <span className="exp-total__value">{formatShownTotal(rows)}</span>
             </div>
 
             <EmailReportButton year={year} email={user.email} />
@@ -58,7 +60,7 @@ export default async function ExpensesPage() {
                 return inCategory.length ? (
                   <li key={c.key} className="exp-item">
                     <span className="exp-item__note">{c.label}</span>
-                    <span className="exp-item__amount">{formatTotals(totalsByCurrency(inCategory))}</span>
+                    <span className="exp-item__amount">{formatShownTotal(inCategory)}</span>
                   </li>
                 ) : null;
               })}
@@ -70,7 +72,7 @@ export default async function ExpensesPage() {
                 <li key={id}>
                   <a href={`/expenses/${id}`} className="exp-item exp-item--link">
                     <span className="exp-item__note">{byId.get(id)!.name.replace(/,\s*[A-Z]{2}$/, '')}</span>
-                    <span className="exp-item__amount">{formatTotals(totalsByCurrency(list))}</span>
+                    <span className="exp-item__amount">{formatShownTotal(list)}</span>
                     <span aria-hidden="true">›</span>
                   </a>
                 </li>
@@ -79,6 +81,9 @@ export default async function ExpensesPage() {
           </section>
         );
       })}
+      {isConverted(expenses) && (
+        <p className="exp-rate-note">Converted at the exchange rate on the day you logged each cost. Your bank&rsquo;s rate may differ a little.</p>
+      )}
     </main>
   );
 }
