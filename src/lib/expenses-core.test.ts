@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EXPENSE_CATEGORIES,
+  expensesCsv,
   formatMoney,
   formatTotals,
   isCurrency,
@@ -63,5 +64,30 @@ describe('categories', () => {
     expect(isExpenseCategory('prize')).toBe(false);
     expect(isCurrency('MDL')).toBe(true);
     expect(isCurrency('XXX')).toBe(false);
+  });
+});
+
+describe('expensesCsv', () => {
+  const row = (over: object) => ({
+    year: 2026, tournament: 'Brest', startDate: '2026-10-19', category: 'food',
+    amountCents: 1850, currency: 'EUR', note: null, ...over,
+  });
+
+  it('writes one line per purchase, oldest week first, quoting where needed', () => {
+    const csv = expensesCsv([
+      row({ tournament: 'Ankara', startDate: '2026-11-23', note: 'Dinner, two "specials"' }),
+      row({ category: 'transportation', amountCents: 2500 }),
+    ]);
+    expect(csv.charCodeAt(0)).toBe(0xfeff);
+    expect(csv.slice(1).split('\r\n')).toEqual([
+      'Season,Tournament,Week of,Category,Amount,Currency,Note',
+      '2026,Brest,2026-10-19,Transportation,25.00,EUR,',
+      '2026,Ankara,2026-11-23,Food,18.50,EUR,"Dinner, two ""specials"""',
+      '',
+    ]);
+  });
+
+  it('stops a note being run as a spreadsheet formula', () => {
+    expect(expensesCsv([row({ note: '=HYPERLINK("x")' })])).toContain(`"'=HYPERLINK(""x"")"`);
   });
 });

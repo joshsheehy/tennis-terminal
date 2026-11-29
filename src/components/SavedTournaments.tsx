@@ -36,6 +36,29 @@ function badge(start: string | null): { month: string; day: string } {
   };
 }
 
+// The tournament's spend, or the way to start logging it. Two currencies fit;
+// any more are folded into "+N".
+function ExpenseChip({ editionId, name, totals }: { editionId: string; name: string; totals?: string[] }) {
+  return (
+    <a
+      href={`/expenses/${editionId}`}
+      className={`saved-row__spend${totals ? '' : ' saved-row__spend--empty'}`}
+      aria-label={totals ? `Expenses for ${name}: ${totals.join(', ')}` : `Add expenses for ${name}`}
+    >
+      {totals ? (
+        <>
+          {totals.slice(0, 2).map((t) => (
+            <span key={t}>{t}</span>
+          ))}
+          {totals.length > 2 && <span>+{totals.length - 2}</span>}
+        </>
+      ) : (
+        '+ $'
+      )}
+    </a>
+  );
+}
+
 export default function SavedTournaments({
   groups,
   initialTab,
@@ -43,8 +66,8 @@ export default function SavedTournaments({
 }: {
   groups: Record<Tab, Row[]>;
   initialTab: Tab;
-  /** Formatted expense total per edition id, where anything was logged. */
-  spentOn?: Record<string, string>;
+  /** Formatted expense totals per edition id (one per currency), where anything was logged. */
+  spentOn?: Record<string, string[]>;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -126,8 +149,13 @@ export default function SavedTournaments({
                       {r.country ? `, ${r.country}` : ''} · {r.level}
                     </span>
                   </span>
-                  <span className="saved-row__when">{r.label}</span>
                 </Link>
+                {!editing && (
+                  <span className="saved-row__side">
+                    <span className="saved-row__when">{r.label}</span>
+                    <ExpenseChip editionId={r.editionId} name={displayName(r.name)} totals={spentOn[r.editionId]} />
+                  </span>
+                )}
                 {editing && (
                   <button
                     type="button"
@@ -139,10 +167,6 @@ export default function SavedTournaments({
                     {removing === r.editionId ? '…' : 'Remove'}
                   </button>
                 )}
-                <a href={`/expenses/${r.editionId}`} className="saved-row__expenses">
-                  <span>Expenses</span>
-                  <span className="saved-row__spent">{spentOn[r.editionId] ?? '+ Add'} ›</span>
-                </a>
               </li>
             );
           })}

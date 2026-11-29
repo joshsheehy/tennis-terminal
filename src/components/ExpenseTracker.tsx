@@ -20,6 +20,20 @@ import {
 
 const CURRENCY_KEY = 'tc-expense-currency';
 
+// Line icons for the category buttons.
+const ICONS: Record<ExpenseCategory, string> = {
+  flights: 'M10.5 4a1.5 1.5 0 0 1 3 0v5l7.5 4.5v2L13.5 13v5l2 1.5V21l-3.5-1-3.5 1v-1.5l2-1.5v-5L3 15.5v-2L10.5 9z',
+  hotel: 'M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6M7 12.5a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5z',
+  transportation: 'M5 17h14v-5l-2-5H7l-2 5zM5 12h14M7.5 17v2.5M16.5 17v2.5M8 14.5h.01M16 14.5h.01',
+  food: 'M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2.5 1.5-3.5 4-3.5 7.5V14H17',
+  // A racket.
+  stringing: 'M15 15c-3.6 0-6-2.4-6-6s2.4-6 6-6 6 2.4 6 6-2.4 6-6 6zM10.8 13.2 3 21M12 6.5v5M15 5v8M18 6.5v5M11.5 9h7',
+  equipment: 'M4 8h16v12H4zM9 8V6a3 3 0 0 1 6 0v2M4 13h16',
+  misc: 'M5 12h.01M12 12h.01M19 12h.01',
+};
+// Two names are too long for a quarter of a phone's width.
+const SHORT: Partial<Record<ExpenseCategory, string>> = { transportation: 'Transport', misc: 'Misc' };
+
 export default function ExpenseTracker({ editionId, initial }: { editionId: string; initial: Expense[] }) {
   const [expenses, setExpenses] = useState(initial);
   const [category, setCategory] = useState<ExpenseCategory>('flights');
@@ -93,10 +107,14 @@ export default function ExpenseTracker({ editionId, initial }: { editionId: stri
               type="button"
               role="radio"
               aria-checked={category === c.key}
+              aria-label={c.label}
               className={`exp-chip${category === c.key ? ' exp-chip--on' : ''}`}
               onClick={() => setCategory(c.key)}
             >
-              {c.label}
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={c.key === 'misc' ? 3 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={ICONS[c.key]} />
+              </svg>
+              <span>{SHORT[c.key] ?? c.label}</span>
             </button>
           ))}
         </div>

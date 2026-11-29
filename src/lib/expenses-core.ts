@@ -86,3 +86,41 @@ export function totalsByCurrency(rows: ReadonlyArray<{ currency: string; amountC
 export function formatTotals(totals: Money[]): string {
   return totals.map((t) => formatMoney(t.cents, t.currency)).join(' · ');
 }
+
+export type ReportRow = {
+  year: number;
+  tournament: string;
+  startDate: string; // YYYY-MM-DD or ''
+  category: string;
+  amountCents: number;
+  currency: string;
+  note: string | null;
+};
+
+// A spreadsheet cell. Text that a spreadsheet would run as a formula (a note
+// starting "=" and the like) gets a leading apostrophe.
+function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+// One line per purchase, oldest tournament first. The byte-order mark makes
+// Excel read accents and symbols correctly.
+export function expensesCsv(rows: ReportRow[]): string {
+  const sorted = [...rows].sort(
+    (a, b) => a.startDate.localeCompare(b.startDate) || a.tournament.localeCompare(b.tournament)
+  );
+  const lines = [
+    ['Season', 'Tournament', 'Week of', 'Category', 'Amount', 'Currency', 'Note'],
+    ...sorted.map((r) => [
+      String(r.year),
+      r.tournament,
+      r.startDate,
+      categoryLabel(r.category),
+      (r.amountCents / 100).toFixed(2),
+      r.currency,
+      r.note ?? '',
+    ]),
+  ];
+  return `\uFEFF${lines.map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}

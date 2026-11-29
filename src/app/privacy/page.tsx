@@ -86,7 +86,8 @@ export default function PrivacyPage() {
         <h2 style={h2Style}>Who we share it with</h2>
         <p style={pStyle}>
           <strong>Resend</strong> — the email-delivery service that sends alert and sign-in
-          emails on our behalf. It processes your address only to deliver that message.
+          emails (and your expense report, when you ask for it) on our behalf. It processes them only
+          to deliver those messages.
         </p>
         <p style={pStyle}>
           <strong>Apple</strong> — delivers push notifications to the iPhone app. It receives

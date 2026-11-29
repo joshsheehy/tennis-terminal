@@ -1417,10 +1417,10 @@ html.in-app .app-tabbar {
   background: var(--surface);
   overflow: hidden;
 }
-.saved-row { display: flex; align-items: center; flex-wrap: wrap; }
+.saved-row { display: flex; align-items: center; }
 .saved-row + .saved-row { border-top: 1px solid var(--border); }
 .saved-row__link {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -1736,7 +1736,7 @@ html.in-app .site-nav--brand .site-nav__brand { display: inline-flex; }
 html.in-app .site-nav--brand .site-nav__brand > span { display: inline; }
 html.in-app .site-nav--brand .site-nav__title { display: none; }
 
-/* Trip expenses: the season line and per-tournament line on Saved, and the
+/* Trip expenses: the season line and per-tournament amount on Saved, and the
    expense screens. */
 .exp-summary {
   display: flex;
@@ -1752,18 +1752,20 @@ html.in-app .site-nav--brand .site-nav__title { display: none; }
 }
 .exp-summary__label { font-weight: 700; color: var(--text-strong); }
 .exp-summary__value { margin-left: auto; font-weight: 600; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
-.saved-row__expenses {
-  flex: 0 0 100%;
+.saved-row__side { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding-right: 14px; }
+.saved-row__spend {
   display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 14px 10px 74px;
-  border-top: 1px dashed var(--border);
-  font-size: 13px;
-  color: var(--text-muted);
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 2px 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--brand-ink);
   text-decoration: none;
+  font-variant-numeric: tabular-nums;
 }
-.saved-row__spent { font-weight: 700; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
+.saved-row__spend--empty { padding: 3px 11px; border: 1px solid var(--border); border-radius: 999px; }
 .exp-total { display: flex; flex-direction: column; gap: 2px; margin: 0 0 16px; }
 .exp-total__label { font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .exp-total__value { font-size: 30px; font-weight: 800; color: var(--text-strong); font-variant-numeric: tabular-nums; line-height: 1.2; }
@@ -1777,14 +1779,19 @@ html.in-app .site-nav--brand .site-nav__title { display: none; }
   border-radius: var(--r-md);
   background: var(--surface);
 }
-.exp-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.exp-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .exp-chip {
-  padding: 8px 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 9px 2px 7px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 10px;
   background: none;
   font: inherit;
-  font-size: 13.5px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--text-secondary);
   cursor: pointer;
@@ -1812,3 +1819,8 @@ li + li > .exp-item, li.exp-item + li.exp-item { border-top: 1px solid var(--bor
 .exp-item__amount { font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .exp-item__remove { border: 0; background: none; padding: 4px 2px 4px 8px; color: var(--text-faint); font-size: 14px; cursor: pointer; }
 .exp-season + .exp-season { margin-top: 32px; }
+/* The amount sits beside the link, so the link needs less right padding. */
+.saved-row:has(.saved-row__side) .saved-row__link { padding-right: 8px; }
+.exp-report { margin: -4px 0 4px; }
+.exp-report .btn { width: 100%; }
+.exp-report p { margin: 8px 2px 0; }

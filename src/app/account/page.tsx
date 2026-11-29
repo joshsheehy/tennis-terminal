@@ -10,7 +10,7 @@ import { getEditionsWithCutoffsByIds } from '@/lib/db';
 import { APP_USER_AGENT_TOKEN } from '@/lib/nav';
 import { defaultTab, groupSaved, phaseOf, relativeLabel, type SavedItem, type Tab } from '@/lib/saved-schedule';
 import { listExpenses } from '@/lib/expenses';
-import { formatTotals, totalsByCurrency } from '@/lib/expenses-core';
+import { formatMoney, formatTotals, totalsByCurrency } from '@/lib/expenses-core';
 import { getAlertPrefsForEmail } from '@/lib/subscribers';
 
 export const dynamic = 'force-dynamic';
@@ -42,9 +42,9 @@ export default async function AccountPage() {
     // A failed lookup hides the totals, not the schedule.
     listExpenses(user.id).catch(() => []),
   ]);
-  const spentOn: Record<string, string> = {};
+  const spentOn: Record<string, string[]> = {};
   for (const id of new Set(expenses.map((x) => x.editionId))) {
-    spentOn[id] = formatTotals(totalsByCurrency(expenses.filter((x) => x.editionId === id)));
+    spentOn[id] = totalsByCurrency(expenses.filter((x) => x.editionId === id)).map((t) => formatMoney(t.cents, t.currency));
   }
   const rows = await getEditionsWithCutoffsByIds(ids);
   const inApp = ((await headers()).get('user-agent') ?? '').includes(APP_USER_AGENT_TOKEN);

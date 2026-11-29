@@ -36,6 +36,8 @@ export async function sendEmail(opts: {
   html: string;
   text?: string;
   headers?: Record<string, string>;
+  /** `content` is base64. */
+  attachments?: Array<{ filename: string; content: string }>;
 }): Promise<SendResult> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
@@ -56,6 +58,7 @@ export async function sendEmail(opts: {
         html: opts.html,
         ...(opts.text ? { text: opts.text } : {}),
         ...(opts.headers ? { headers: opts.headers } : {}),
+        ...(opts.attachments ? { attachments: opts.attachments } : {}),
       }),
     });
 

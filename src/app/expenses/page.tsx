@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import EmailReportButton from '@/components/EmailReportButton';
 import { currentUserFromCookies } from '@/lib/auth-request';
 import { getEditionsWithCutoffsByIds } from '@/lib/db';
 import { listExpenses } from '@/lib/expenses';
@@ -47,6 +48,8 @@ export default async function ExpensesPage() {
               </span>
               <span className="exp-total__value">{formatTotals(totalsByCurrency(rows))}</span>
             </div>
+
+            <EmailReportButton year={year} email={user.email} />
 
             <h2 className="exp-group__head"><span>By category</span></h2>
             <ul className="saved-list">
