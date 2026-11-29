@@ -235,7 +235,7 @@ export default function ExpenseTracker({
                     <span className="exp-item__amount">
                       {formatMoney(x.amountCents, x.currency)}
                       {x.shownCurrency !== x.currency && (
-                        <small className="exp-item__converted">≈ {formatMoney(x.shownCents, x.shownCurrency)}</small>
+                        <small className="exp-item__converted">{formatMoney(x.shownCents, x.shownCurrency)}</small>
                       )}
                     </span>
                     <span className="exp-item__pencil" aria-hidden="true">✎</span>

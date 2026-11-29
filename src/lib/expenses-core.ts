@@ -75,10 +75,10 @@ export function showIn<T extends { amountCents: number; currency: string }>(row:
 
 export const isConverted = (rows: Array<Shown & { currency: string }>) => rows.some((r) => r.shownCurrency !== r.currency);
 
-/** Totals in the shown currency; "≈" marks anything that was converted. */
+/** Totals in the shown currency. */
 export function formatShownTotal(rows: Array<Shown & { currency: string }>): string {
   const totals = totalsByCurrency(rows.map((r) => ({ currency: r.shownCurrency, amountCents: r.shownCents })));
-  return `${isConverted(rows) ? '≈ ' : ''}${formatTotals(totals)}`;
+  return formatTotals(totals);
 }
 
 export function isExpenseCategory(value: unknown): value is ExpenseCategory {
@@ -188,5 +188,5 @@ export function formatNet(
     ...prizes.map((r) => ({ currency: r.shownCurrency, amountCents: r.shownCents })),
     ...expenses.map((r) => ({ currency: r.shownCurrency, amountCents: -r.shownCents })),
   ];
-  return `${isConverted([...prizes, ...expenses]) ? '≈ ' : ''}${formatTotals(totalsByCurrency(signed))}`;
+  return formatTotals(totalsByCurrency(signed));
 }

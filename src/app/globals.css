@@ -1843,10 +1843,28 @@ li + li > .exp-item, li.exp-item + li.exp-item { border-top: 1px solid var(--bor
 .result-card { margin: 14px 0 4px; padding: 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
 .result-card__title { margin: 0 0 10px; font-size: 15px; font-weight: 700; color: var(--text-strong); }
 .result-card__note { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
-.result-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-.result-row__event { flex: 0 0 62px; font-size: 14px; font-weight: 600; }
-.result-row__round { flex: 1 1 0; min-width: 0; font-size: 16px; }
-.result-row__manual { flex: 1 1 0; min-width: 0; display: flex; gap: 6px; }
+.result-row { margin-top: 12px; }
+.result-row__head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+.result-row__pick { font-weight: 700; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
+/* One line of rounds; a bigger draw wraps onto a second. */
+.round-chips { display: flex; flex-wrap: wrap; gap: 2px; }
+.round-chip {
+  flex: 1 1 0;
+  min-width: 26px;
+  padding: 9px 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: none;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.round-chip--on { background: var(--brand-ink); border-color: var(--brand-ink); color: #fff; }
+.round-chip:disabled { opacity: 0.55; }
+.result-row__other { margin-top: 6px; font-size: 12px; }
+.result-row__manual { display: flex; gap: 6px; }
 .result-row__manual select { flex: 0 0 78px; font-size: 16px; }
 .result-row__manual input { flex: 1 1 0; min-width: 0; font-size: 16px; }
 .result-row__manual .btn { flex: none; }

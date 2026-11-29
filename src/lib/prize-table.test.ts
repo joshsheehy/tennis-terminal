@@ -37,7 +37,7 @@ describe('parsePrizeTable', () => {
     expect(table.singles).toEqual([
       { round: 'W', cents: 855000 }, { round: 'F', cents: 496000 }, { round: 'SF', cents: 283000 },
       { round: 'QF', cents: 162000 }, { round: 'R16', cents: 91000 }, { round: 'R32', cents: 57000 },
-      { round: 'Q', cents: 30500 }, { round: 'Q2', cents: 17500 },
+      { round: 'Q2', cents: 30500 }, { round: 'Q1', cents: 17500 },
     ]);
     expect(table.doubles.map((r) => r.round)).toEqual(['W', 'F', 'SF', 'QF', 'R16']);
   });
@@ -66,5 +66,9 @@ describe('prizeShare', () => {
   });
   it('names rounds the way players say them', () => {
     expect([roundLabel('W'), roundLabel('QF'), roundLabel('Q2')]).toEqual(['Winner', 'Quarter-final', 'Q2']);
+  });
+  it('pays more for a later exit, qualifying included', () => {
+    expect(prizeShare(table, 'singles', 'Q1')).toBeLessThan(prizeShare(table, 'singles', 'Q2')!);
+    expect(prizeShare(table, 'singles', 'Q2')).toBeLessThan(prizeShare(table, 'singles', 'R32')!);
   });
 });

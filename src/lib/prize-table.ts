@@ -5,7 +5,10 @@
 
 export type PrizeEvent = 'singles' | 'doubles';
 
-// The sheet's column headings, in order, with how we name them.
+// The sheet's column headings, in order, with how we name them. Its two
+// qualifying columns are misleading: "Q" pays the loser of the final
+// qualifying round (Q2) and "Q2" the loser of the first (Q1). Checked against
+// a Challenger 50's total: 6 Q2 losers and 12 Q1 losers make it add up.
 export const ROUNDS = [
   { key: 'W', heading: 'winner', label: 'Winner' },
   { key: 'F', heading: 'finalist', label: 'Finalist' },
@@ -13,8 +16,8 @@ export const ROUNDS = [
   { key: 'QF', heading: 'quarter-f', label: 'Quarter-final' },
   { key: 'R16', heading: 'r/16', label: 'Round of 16' },
   { key: 'R32', heading: 'r32', label: 'Round of 32' },
-  { key: 'Q', heading: 'q', label: 'Q' },
-  { key: 'Q2', heading: 'q2', label: 'Q2' },
+  { key: 'Q2', heading: 'q', label: 'Q2' },
+  { key: 'Q1', heading: 'q2', label: 'Q1' },
 ] as const;
 
 export const roundLabel = (key: string) => ROUNDS.find((r) => r.key === key)?.label ?? key;

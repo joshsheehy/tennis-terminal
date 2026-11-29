@@ -109,9 +109,9 @@ describe('display currency', () => {
     expect(convertCents(500, 'EUR', 'USD', undefined)).toBeNull();
   });
 
-  it('adds up in the chosen currency and marks it approximate', () => {
+  it('adds up in the chosen currency', () => {
     const rows = [showIn(paid('EUR', 8000), 'USD', rates), showIn(paid('USD', 500), 'USD', rates)];
-    expect(formatShownTotal(rows)).toBe('≈ $105');
+    expect(formatShownTotal(rows)).toBe('$105');
   });
 
   it('leaves amounts as paid when asked, or when a rate is missing', () => {
@@ -134,7 +134,7 @@ describe('formatNet', () => {
   it('takes expenses from prize money, going negative on a losing week', () => {
     expect(formatNet([m('USD', 91000)], [m('USD', 62000)])).toBe('$290');
     expect(formatNet([m('USD', 31000)], [m('USD', 62000)])).toBe('-$310');
-    expect(formatNet([m('EUR', 91000, 'USD')], [m('USD', 11000)])).toBe('≈ $800');
+    expect(formatNet([m('EUR', 91000, 'USD')], [m('USD', 11000)])).toBe('$800');
   });
   it('keeps currencies apart when nothing is converted', () => {
     expect(formatNet([m('EUR', 91000)], [m('USD', 21240)])).toBe('€910 · -$212.40');
