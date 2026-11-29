@@ -467,7 +467,10 @@
   white-space: nowrap;
   transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
 }
-.cand-add:hover { background: var(--brand-ink); color: #fff; }
+/* Both selectors, so this outranks ".cand-row:hover .cand-add" (green text)
+   and the label stays white on the green button. */
+.cand-add:hover,
+.cand-row .cand-add:hover { background: var(--brand-ink); color: #fff; }
 /* Stands in for "+ Add" when the browsed week already has a stop. */
 .cand-booked {
   flex-shrink: 0;
