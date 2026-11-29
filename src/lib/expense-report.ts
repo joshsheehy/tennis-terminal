@@ -46,7 +46,7 @@ export async function expenseReportEmail(userId: string, year: number) {
     html: `<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;color:#151412">
 <h2 style="margin:0 0 4px">${year} expenses</h2><p style="font-size:22px;margin:0"><strong>${esc(total)}</strong></p>
 ${table('By category', categories)}${table('By tournament', tournaments)}
-<p style="margin-top:20px;color:#6b665e;font-size:13px">Every purchase is in the attached spreadsheet, with the amount paid${isConverted(rows) ? ' and the converted amount. Conversions use the rate on the day each cost was logged' : ''}.</p></div>`,
+<p style="margin-top:20px;color:#6b665e;font-size:13px">Every purchase is in the attached spreadsheet, with the amount paid${isConverted(rows) ? ' and the converted amount. Conversions use the rate for each tournament week' : ''}.</p></div>`,
     text: [`${year} expenses: ${total}`, '', 'By category', ...categories.map((l) => l.join(': ')), '', 'By tournament', ...tournaments.map((l) => l.join(': '))].join('\n'),
     attachments: [{ filename: `tenniscuts-expenses-${year}.csv`, content: Buffer.from(expensesCsv(rows), 'utf8').toString('base64') }],
   };

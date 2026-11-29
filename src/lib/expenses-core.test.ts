@@ -118,3 +118,12 @@ describe('display currency', () => {
     expect(formatShownTotal([showIn(paid('EUR', 8000), 'USD', undefined)])).toBe('€80');
   });
 });
+
+it('leaves the converted columns out of a spreadsheet with nothing converted', () => {
+  const csv = expensesCsv([{
+    year: 2026, tournament: 'Brest', startDate: '2026-10-19', category: 'food',
+    amountCents: 1850, currency: 'EUR', note: null, shownCents: 1850, shownCurrency: 'EUR',
+  }]);
+  expect(csv).toContain('Amount,Currency,Note');
+  expect(csv).toContain('Food,18.50,EUR,\r\n');
+});

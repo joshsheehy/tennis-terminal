@@ -44,6 +44,19 @@ async function fetchRates(day: string): Promise<Rates | null> {
   return null;
 }
 
+// Don't ask again for a while when a day (or the latest rates) couldn't be
+// had, so one outage doesn't slow every page load.
+const RETRY_MS = 60 * 60 * 1000;
+const missed = new Map<string, number>();
+let latestCache: { at: number; rates: Rates | null } | null = null;
+
+async function latestRates(): Promise<Rates | null> {
+  if (latestCache && Date.now() - latestCache.at < RETRY_MS) return latestCache.rates;
+  const rates = await fetchRates('latest');
+  latestCache = { at: Date.now(), rates };
+  return rates;
+}
+
 // Rates for each day asked for. A day that isn't published yet (today, early
 // on) borrows the latest rates without storing them. A day with nothing
 // available is left out.
@@ -63,16 +76,32 @@ export async function ratesForDays(days: string[]): Promise<Map<string, Rates>> 
     wanted
       .filter((day) => !found.has(day))
       .map(async (day) => {
-        const rates = await fetchRates(day);
+        const recentlyMissed = Date.now() - (missed.get(day) ?? 0) < RETRY_MS;
+        const rates = recentlyMissed ? null : await fetchRates(day);
         if (rates) {
           found.set(day, rates);
           await pool.query(`insert into fx_rates (day, rates) values ($1, $2) on conflict (day) do nothing`, [day, rates]);
           return;
         }
-        latest ??= fetchRates('latest');
+        if (!recentlyMissed) missed.set(day, Date.now());
+        latest ??= latestRates();
         const fallback = await latest;
         if (fallback) found.set(day, fallback);
       })
   );
   return found;
+}
+
+// A page never waits longer than this for rates: it shows amounts as paid,
+// while the lookup carries on and stores them for next time.
+export async function ratesWithin(days: string[], budgetMs = 1500): Promise<Map<string, Rates>> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const giveUp = new Promise<Map<string, Rates>>((resolve) => {
+    timer = setTimeout(() => resolve(new Map()), budgetMs);
+  });
+  try {
+    return await Promise.race([ratesForDays(days).catch(() => new Map<string, Rates>()), giveUp]);
+  } finally {
+    clearTimeout(timer);
+  }
 }

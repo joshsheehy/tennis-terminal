@@ -82,7 +82,7 @@ export default async function ExpensesPage() {
         );
       })}
       {isConverted(expenses) && (
-        <p className="exp-rate-note">Converted at the exchange rate on the day you logged each cost. Your bank&rsquo;s rate may differ a little.</p>
+        <p className="exp-rate-note">Converted at the exchange rate for the tournament week. Your bank&rsquo;s rate may differ a little.</p>
       )}
     </main>
   );

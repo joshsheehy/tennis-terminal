@@ -147,8 +147,10 @@ export function expensesCsv(rows: ReportRow[]): string {
   const sorted = [...rows].sort(
     (a, b) => a.startDate.localeCompare(b.startDate) || a.tournament.localeCompare(b.tournament)
   );
+  // The converted columns only when something actually was converted.
+  const converted = rows.some((r) => r.shownCurrency !== r.currency);
   const lines = [
-    ['Season', 'Tournament', 'Week of', 'Category', 'Amount', 'Currency', 'Converted amount', 'Converted currency', 'Note'],
+    ['Season', 'Tournament', 'Week of', 'Category', 'Amount', 'Currency', ...(converted ? ['Converted amount', 'Converted currency'] : []), 'Note'],
     ...sorted.map((r) => [
       String(r.year),
       r.tournament,
@@ -156,8 +158,7 @@ export function expensesCsv(rows: ReportRow[]): string {
       categoryLabel(r.category),
       (r.amountCents / 100).toFixed(2),
       r.currency,
-      (r.shownCents / 100).toFixed(2),
-      r.shownCurrency,
+      ...(converted ? [(r.shownCents / 100).toFixed(2), r.shownCurrency] : []),
       r.note ?? '',
     ]),
   ];
