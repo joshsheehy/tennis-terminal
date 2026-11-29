@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import AccountActions from '@/components/AccountActions';
@@ -79,14 +80,14 @@ export default async function AccountPage() {
       {/* Any stored preferences — even email switched off — mean they've already chosen. */}
       {alertPrefs && !alertPrefs.exists && <AlertOffer email={user.email} />}
 
-      <a href="/expenses" className="exp-summary">
+      <Link href="/expenses" className="exp-summary">
         <span className="exp-summary__label">Expenses</span>
         <span className="exp-summary__value">
           {/* Everything logged; the report splits it by season. */}
           {expenses.length ? formatShownTotal(expenses) : 'Track your costs'}
         </span>
         <span aria-hidden="true">›</span>
-      </a>
+      </Link>
 
       <SavedTournaments groups={withLabels} initialTab={defaultTab(grouped)} spentOn={spentOn} />
 

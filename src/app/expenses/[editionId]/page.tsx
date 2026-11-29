@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import ExpenseTracker from '@/components/ExpenseTracker';
 import ResultCard from '@/components/ResultCard';
@@ -43,7 +44,7 @@ export default async function TournamentExpensesPage({ params }: { params: Promi
         <ResultCard editionId={editionId} table={prizeTable} results={results} />
       </ExpenseTracker>
       <p className="page-footnote" style={{ marginTop: 18 }}>
-        Only you can see this. <a href="/expenses">See your reports</a>
+        Only you can see this. <Link href="/expenses">See your reports</Link>
       </p>
     </main>
   );
