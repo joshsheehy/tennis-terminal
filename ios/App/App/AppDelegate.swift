@@ -53,11 +53,24 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
-// The app's root screen (Main.storyboard). Adds iOS's swipe-from-the-left-
-// edge Back gesture, so any page can be left even if it has no Back link.
+// The app's root screen (created by SceneDelegate). Adds iOS's swipe-from-the-
+// left-edge Back gesture, so any page can be left even if it has no Back link,
+// and colours the app behind the page to match it in light and dark.
 class MainViewController: CAPBridgeViewController {
+    // The top bar and tab bar colour (--surface in globals.css). iOS shows it
+    // wherever the page doesn't paint, including around the camera.
+    static let chrome = UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 28 / 255, green: 27 / 255, blue: 25 / 255, alpha: 1)
+            : .white
+    }
+
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         webView?.allowsBackForwardNavigationGestures = true
+        view.backgroundColor = Self.chrome
+        webView?.backgroundColor = Self.chrome
+        webView?.scrollView.backgroundColor = Self.chrome
+        webView?.underPageBackgroundColor = Self.chrome
     }
 }
