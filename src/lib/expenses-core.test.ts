@@ -11,6 +11,7 @@ import {
   isCurrency,
   isExpenseCategory,
   parseAmount,
+  resolveSeason,
   totalsByCurrency,
 } from './expenses-core';
 
@@ -138,5 +139,13 @@ describe('formatNet', () => {
   });
   it('keeps currencies apart when nothing is converted', () => {
     expect(formatNet([m('EUR', 91000)], [m('USD', 21240)])).toBe('€910 · -$212.40');
+  });
+});
+
+describe('resolveSeason', () => {
+  it('takes the season asked for, else the newest logged, else this year', () => {
+    expect(resolveSeason('2025', [2026, 2025], '2026-11-30')).toBe(2025);
+    expect(resolveSeason(undefined, [2025, 2024], '2026-11-30')).toBe(2025);
+    expect(resolveSeason('3m', [], '2026-11-30')).toBe(2026);
   });
 });

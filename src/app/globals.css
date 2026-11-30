@@ -1836,10 +1836,6 @@ li + li > .exp-item, li.exp-item + li.exp-item { border-top: 1px solid var(--bor
 .exp-stats dd { margin: 0; font-size: 24px; font-weight: 800; color: var(--text-strong); line-height: 1.25; font-variant-numeric: tabular-nums; }
 .exp-heading { margin: 16px 0 8px; }
 .exp-controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 18px; }
-.exp-period__dates { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 10px 0 0; }
-.exp-period__dates label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
-.exp-period__dates .field-input { font-size: 16px; padding: 6px 8px; min-width: 130px; }
-.exp-period:has(.exp-period__dates) { flex-basis: 100%; }
 .result-card { margin: 14px 0 4px; padding: 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
 .result-card__title { margin: 0 0 10px; font-size: 15px; font-weight: 700; color: var(--text-strong); }
 .result-card__note { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }

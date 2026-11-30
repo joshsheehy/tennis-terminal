@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import CurrencySelect from '@/components/CurrencySelect';
 import EmailReportButton from '@/components/EmailReportButton';
-import PeriodSelect from '@/components/PeriodSelect';
+import SeasonSelect from '@/components/SeasonSelect';
 import { currentUserFromCookies } from '@/lib/auth-request';
 import { loadSeason } from '@/lib/expense-report';
 import { getDisplayCurrency } from '@/lib/expenses';
@@ -11,14 +11,14 @@ import { EXPENSE_CATEGORIES, formatNet, formatShownTotal, isConverted } from '@/
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Expenses', robots: { index: false } };
 
-// The report for a chosen period: prize money, expenses and net, then totals
+// The report for a chosen season: prize money, expenses and net, then totals
 // by category and by tournament.
-export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ period?: string; from?: string; to?: string }> }) {
+export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ season?: string }> }) {
   const user = await currentUserFromCookies();
   if (!user) redirect('/login?next=/expenses');
 
-  const [season, display] = await Promise.all([loadSeason(user.id, await searchParams), getDisplayCurrency(user.id)]);
-  const { period, years, tournaments, expenses, results, logged } = season;
+  const [report, display] = await Promise.all([loadSeason(user.id, (await searchParams).season), getDisplayCurrency(user.id)]);
+  const { season, years, tournaments, expenses, results, logged } = report;
   const ids = [...new Set([...expenses, ...results].map((x) => x.editionId))].sort((a, b) =>
     tournaments.get(b)!.start.localeCompare(tournaments.get(a)!.start)
   );
@@ -36,15 +36,15 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
       ) : (
         <>
           <div className="exp-controls">
-            <PeriodSelect period={period} years={years} />
+            <SeasonSelect season={season} years={years} />
             <CurrencySelect value={display} />
           </div>
 
           <p className="exp-total__label exp-heading">
-            {period.label} · {ids.length} tournament{ids.length === 1 ? '' : 's'}
+            {season} season · {ids.length} tournament{ids.length === 1 ? '' : 's'}
           </p>
           {ids.length === 0 ? (
-            <p className="saved__empty">Nothing logged in this period.</p>
+            <p className="saved__empty">Nothing logged in this season.</p>
           ) : (
             <>
               <dl className="exp-stats">
@@ -66,7 +66,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
                 )}
               </dl>
 
-              <EmailReportButton key={`${period.from}${period.to}`} period={period} email={user.email} />
+              <EmailReportButton key={season} season={season} email={user.email} />
 
               {expenses.length > 0 && (
                 <>

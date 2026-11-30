@@ -190,3 +190,9 @@ export function formatNet(
   ];
   return formatTotals(totalsByCurrency(signed));
 }
+
+// The season a report covers: the one asked for, else the newest with anything
+// logged (`years`, newest first), else this year.
+export function resolveSeason(asked: unknown, years: number[], today: string): number {
+  return /^\d{4}$/.test(String(asked)) ? Number(asked) : (years[0] ?? Number(today.slice(0, 4)));
+}

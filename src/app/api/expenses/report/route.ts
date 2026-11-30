@@ -7,9 +7,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 // Public endpoint (allow-listed in src/middleware.ts), signed-in only: email a
-// period's expenses and prize money to the account's own address, never
-// anywhere else. Body: { period, from?, to? } (see report-period.ts).
-// One per account per minute.
+// season's expenses and prize money to the account's own address, never
+// anywhere else. Body: { season }. One per account per minute.
 const COOLDOWN_MS = 60_000;
 const lastSent = new Map<string, number>();
 
@@ -21,13 +20,13 @@ export async function POST(request: NextRequest) {
   const user = await currentUser(request);
   if (!user) return unauthorized();
 
-  const input = ((await request.json().catch(() => null)) as Record<string, unknown> | null) ?? {};
+  const season = ((await request.json().catch(() => null)) as { season?: unknown } | null)?.season;
   if (Date.now() - (lastSent.get(user.id) ?? 0) < COOLDOWN_MS) {
     return fail('That report was just sent. Try again in a minute.', 429);
   }
 
-  const email = await expenseReportEmail(user.id, input);
-  if (!email) return fail('Nothing logged in that period.', 404);
+  const email = await expenseReportEmail(user.id, season);
+  if (!email) return fail('Nothing logged in that season.', 404);
   lastSent.set(user.id, Date.now());
   const result = await sendEmail({ to: user.email, ...email });
   if (!result.ok) {

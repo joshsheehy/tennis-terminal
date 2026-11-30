@@ -7,18 +7,15 @@ import {
   formatNet,
   formatShownTotal,
   isConverted,
+  resolveSeason,
   type ReportRow,
 } from './expenses-core';
 import { roundLabel } from './prize-table';
-import { inPeriod, periodSlug, resolvePeriod, type Period } from './report-period';
 import { listResults } from './trip-results';
 
-type PeriodInput = { period?: unknown; from?: unknown; to?: unknown };
-
-// An account's costs and prize money for a period, with the tournament each
-// belongs to. A season goes by the tournament's season; dates go by its start.
-// Used by the report page and its email.
-export async function loadSeason(userId: string, input: PeriodInput) {
+// An account's costs and prize money for one season (the tournament's season),
+// with the tournament each belongs to. Used by the report page and its email.
+export async function loadSeason(userId: string, asked: unknown) {
   const [expenses, results] = await Promise.all([listExpenses(userId), listResults(userId)]);
   const editions = await getEditionsWithCutoffsByIds([...new Set([...expenses, ...results].map((x) => x.editionId))]);
   const tournaments = new Map(
@@ -32,22 +29,17 @@ export async function loadSeason(userId: string, input: PeriodInput) {
     ])
   );
   const years = [...new Set([...tournaments.values()].map((t) => t.year))].sort((a, b) => b - a);
-  const period: Period = resolvePeriod(input, years, new Date().toISOString().slice(0, 10));
-  const within = <T extends { editionId: string }>(rows: T[]) =>
-    rows.filter((row) => {
-      const t = tournaments.get(row.editionId);
-      if (!t) return false;
-      return /^\d{4}$/.test(period.key) ? t.year === Number(period.key) : inPeriod(t.start, period);
-    });
-  return { period, years, tournaments, expenses: within(expenses), results: within(results), logged: expenses.length + results.length };
+  const season = resolveSeason(asked, years, new Date().toISOString().slice(0, 10));
+  const within = <T extends { editionId: string }>(rows: T[]) => rows.filter((row) => tournaments.get(row.editionId)?.year === season);
+  return { season, years, tournaments, expenses: within(expenses), results: within(results), logged: expenses.length + results.length };
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 // The report email: totals in the message, every purchase and payout in an
-// attached spreadsheet. Null when the period has nothing in it.
-export async function expenseReportEmail(userId: string, input: PeriodInput) {
-  const { period, tournaments, expenses, results } = await loadSeason(userId, input);
+// attached spreadsheet. Null when the season has nothing in it.
+export async function expenseReportEmail(userId: string, asked: unknown) {
+  const { season, tournaments, expenses, results } = await loadSeason(userId, asked);
   if (!expenses.length && !results.length) return null;
 
   const base = (x: { editionId: string; amountCents: number; currency: string; shownCents: number; shownCurrency: string }) => {
@@ -94,12 +86,12 @@ export async function expenseReportEmail(userId: string, input: PeriodInput) {
   const converted = isConverted([...expenses, ...results]);
 
   return {
-    subject: `Your TennisCuts expense report: ${period.label}`,
+    subject: `Your TennisCuts expense report: ${season} season`,
     html: `<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;color:#151412">
-<h2 style="margin:0 0 4px">${esc(period.label)}</h2>
+<h2 style="margin:0 0 4px">${season} season</h2>
 ${table('Totals', money)}${table('Expenses by category', categories)}${table(byTournament, perTournament)}
 <p style="margin-top:20px;color:#6b665e;font-size:13px">Every item is in the attached spreadsheet${converted ? ', with both the original and converted amounts. Conversions use the rate for each tournament week' : ''}.${results.length ? ' Prize money is before tax.' : ''}</p></div>`,
-    text: [period.label, '', ...money.map((l) => l.join(': ')), '', 'Expenses by category', ...categories.map((l) => l.join(': ')), '', byTournament, ...perTournament.map((l) => l.join(': '))].join('\n'),
-    attachments: [{ filename: `tenniscuts-expenses-${periodSlug(period)}.csv`, content: Buffer.from(expensesCsv(rows), 'utf8').toString('base64') }],
+    text: [`${season} season`, '', ...money.map((l) => l.join(': ')), '', 'Expenses by category', ...categories.map((l) => l.join(': ')), '', byTournament, ...perTournament.map((l) => l.join(': '))].join('\n'),
+    attachments: [{ filename: `tenniscuts-expenses-${season}.csv`, content: Buffer.from(expensesCsv(rows), 'utf8').toString('base64') }],
   };
 }
