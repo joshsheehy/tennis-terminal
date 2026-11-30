@@ -1821,7 +1821,7 @@ li + li > .exp-item, li.exp-item + li.exp-item { border-top: 1px solid var(--bor
 .exp-season + .exp-season { margin-top: 32px; }
 /* The amount sits beside the link, so the link needs less right padding. */
 .saved-row:has(.saved-row__side) .saved-row__link { padding-right: 8px; }
-.exp-report { margin: -4px 0 4px; }
+.exp-report { margin: 12px 0 4px; }
 .exp-report .btn { width: 100%; }
 .exp-report p { margin: 8px 2px 0; }
 
