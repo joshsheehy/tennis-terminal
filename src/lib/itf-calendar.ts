@@ -1,5 +1,5 @@
 import slugify from 'slugify';
-import { getAtpWeekForSeason } from './atp-week';
+import { getAtpEditionYearForStartDate, getAtpWeekForSeason } from './atp-week';
 
 // ITF World Tennis Tour calendar import.
 //
@@ -140,13 +140,19 @@ export function parseItfCalendarItem(
   const level = category ? `ITF ${category}` : 'ITF';
   const slug = slugify(`itf-${name}-${start_date}`, { lower: true, strict: true, trim: true });
 
+  // File the event under the season its DATE belongs to, not the season that was requested. The
+  // 28 Dec 2026 week was returned by both the 2026 and the 2027 request, so every event that week was
+  // stored twice (2026 week 52 and 2027 week 1) and the Monastir/Bali/Marrakech openers showed up
+  // twice. Dec 28 counts as 2027 week 1 (see atp-week.ts).
+  const year = getAtpEditionYearForStartDate(start_date, seasonYear);
+
   return {
     slug,
     name,
     city,
     country,
-    year: seasonYear,
-    week: getAtpWeekForSeason(start_date, seasonYear),
+    year,
+    week: getAtpWeekForSeason(start_date, year),
     start_date,
     end_date: toIsoDate(endRaw),
     level,
@@ -292,4 +298,28 @@ export async function upsertItfEvents(events: ParsedItfEvent[]): Promise<ItfUpse
   }
 
   return summary;
+}
+
+// ── Stale ITF events ───────────────────────────────────────────────────────
+// The sync only ever adds and updates. An event ITF renamed ("M15 Sunrise, FL" -> "M15 Sunrise"), moved
+// or dropped ("M15 Antalya" became "M25 Antalya") kept its old row as `held` for ever, so the schedule
+// listed it next to the real one. After a sync, rows in the synced window that were NOT refreshed by it
+// are stale. A blocked or partial fetch would look the same, so the sweep refuses unless most of the
+// window was clearly refreshed.
+export const STALE_SWEEP_MIN_REFRESHED_SHARE = 0.8;
+export const STALE_SWEEP_MAX_SHARE = 0.2;
+
+export type StaleSweepVerdict = { ok: true } | { ok: false; reason: string };
+
+/** `held` = future ITF rows in the window; `refreshed` = how many of them this sync touched. */
+export function staleSweepVerdict(held: number, refreshed: number): StaleSweepVerdict {
+  if (held === 0) return { ok: true };
+  if (refreshed === 0) return { ok: false, reason: 'the sync refreshed nothing in this window (blocked fetch?)' };
+  if (refreshed / held < STALE_SWEEP_MIN_REFRESHED_SHARE) {
+    return { ok: false, reason: `only ${refreshed} of ${held} rows were refreshed: looks like a partial fetch` };
+  }
+  if ((held - refreshed) / held > STALE_SWEEP_MAX_SHARE) {
+    return { ok: false, reason: `${held - refreshed} of ${held} rows would be hidden: too many to trust` };
+  }
+  return { ok: true };
 }

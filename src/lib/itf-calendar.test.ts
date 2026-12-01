@@ -4,6 +4,7 @@ import {
   isParseFailure,
   parseItfCalendarItem,
   parseItfCalendarResponse,
+  staleSweepVerdict,
 } from './itf-calendar';
 
 const monastir = {
@@ -110,6 +111,40 @@ describe('parseItfCalendarResponse', () => {
 
   it('throws a descriptive error on unknown shapes', () => {
     expect(() => parseItfCalendarResponse({ foo: 1 })).toThrow(/Unrecognized ITF calendar response/);
+  });
+});
+
+describe('season of an event is decided by its date', () => {
+  const opener = { ...monastir, startDate: '2026-12-28T00:00:00', endDate: '2027-01-03T00:00:00' };
+
+  it('files the 28 Dec 2026 opener as 2027 week 1 whichever season asked for it', () => {
+    // Both the 2026 and the 2027 request return this event; it used to be stored once under each.
+    for (const requested of [2026, 2027]) {
+      const r = parseItfCalendarItem(opener, requested);
+      expect(isParseFailure(r)).toBe(false);
+      if (!isParseFailure(r)) {
+        expect(r.year).toBe(2027);
+        expect(r.week).toBe(1);
+      }
+    }
+  });
+
+  it('keeps a mid-December event in the season it is played in', () => {
+    const r = parseItfCalendarItem({ ...monastir, startDate: '2026-12-14T00:00:00' }, 2026);
+    expect(isParseFailure(r) ? null : [r.year, r.week]).toEqual([2026, 50]);
+  });
+});
+
+describe('staleSweepVerdict', () => {
+  it('lets a full refresh hide the few rows it did not return', () => {
+    expect(staleSweepVerdict(100, 95).ok).toBe(true);
+    expect(staleSweepVerdict(0, 0).ok).toBe(true);
+  });
+
+  it('refuses when the sync touched nothing or only part of the window', () => {
+    expect(staleSweepVerdict(100, 0).ok).toBe(false);
+    expect(staleSweepVerdict(100, 60).ok).toBe(false);
+    expect(staleSweepVerdict(100, 79).ok).toBe(false);
   });
 });
 
