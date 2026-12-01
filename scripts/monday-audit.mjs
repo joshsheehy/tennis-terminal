@@ -374,6 +374,12 @@ const PTL_HEADERS = {
 
 /** posted | absent | refused | error. ProTennisLive answers 200 with a 2616-byte page when a code
  * exists but nothing is published, and a ~1245-byte page when there is no such posting. */
+// `${year}/${code}` -> whether the parser read a cut, a doubles cut or a byes count off a posted sheet.
+// Metz 2026 sat "posted but not imported" for a week because the sheet printed "( 184)" and the parser
+// read nothing; the boss re-imported twice to no effect and nobody was told why. Knowing it at probe time
+// lets the audit say so, and skip a re-import that cannot work.
+const sheetReadable = new Map()
+
 async function probeSheet(code, year) {
   try {
     const res = await fetch(`https://www.protennislive.com/posting/${year}/${code}/mds.pdf`, {
@@ -383,7 +389,18 @@ async function probeSheet(code, year) {
     if (res.status === 429 || res.status === 503) return 'refused'
     if (res.status === 404 || res.status === 410) return 'absent'
     if (!res.ok) return 'error'
-    return (await res.arrayBuffer()).byteLength > 3000 ? 'posted' : 'absent'
+    const buf = Buffer.from(await res.arrayBuffer())
+    if (buf.byteLength <= 3000) return 'absent'
+    try {
+      const p = await parseOfficialPdfCutoffBuffer(buf)
+      sheetReadable.set(
+        `${year}/${code}`,
+        p.last_direct_acceptance_rank != null || p.byes_count != null || p.challenger_doubles_advanced_cut_rank != null
+      )
+    } catch {
+      // Unknown: leave it out, so the case keeps its normal re-import remedy.
+    }
+    return 'posted'
   } catch {
     return 'error'
   }
@@ -492,11 +509,17 @@ async function runChecks(client, rows) {
   // always singles/main — the boss's reimport remedy re-reads exactly the sheet this check just found.
   const causeItem = (id, r, text) => {
     const { cause, code } = causes.get(r.edition_id) ?? {}
+    // A sheet the parser reads nothing from cannot be fixed by importing it again: say so and escalate at
+    // once (no remedy) instead of letting the boss retry twice.
+    const unreadable = cause === 'posted' && code && sheetReadable.get(`${r.year}/${code}`) === false
     const data =
-      cause === 'posted' && code
+      cause === 'posted' && code && !unreadable
         ? { remedy: 'reimport', slug: r.slug, year: r.year, event: 'singles', draw: 'main', url: `https://www.protennislive.com/posting/${r.year}/${code}/mds.pdf` }
         : undefined
-    return { key: `${id}|${ek(r)}`, text: CAUSE_TEXT[cause] ? `${text} · ${CAUSE_TEXT[cause]}` : text, r, cause, data }
+    const why = unreadable
+      ? `${CAUSE_TEXT.posted}; the parser reads no cut or byes from it (box empty, or a new format: read the box on https://www.protennislive.com/posting/${r.year}/${code}/mds.pdf, then fix cutoff-pdf-parser.ts or set the cut)`
+      : CAUSE_TEXT[cause]
+    return { key: `${id}|${ek(r)}`, text: why ? `${text} · ${why}` : text, r, cause, data }
   }
   // Only a sheet that is up but not imported is a fault in the pipeline (critical). A missing code or a
   // probable cancellation needs a person (warn). Waiting on ProTennisLive needs nobody (info).
