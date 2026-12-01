@@ -9,6 +9,9 @@ on:
       circuit:
         description: men or women
         default: 'men'
+      sweep_apply:
+        description: 'true hides stale ITF events; false only lists them (dry run)'
+        default: 'true'
   schedule:
     # Daily at 07:30 UTC, before the main data sync.
     - cron: '30 7 * * *'
@@ -28,6 +31,9 @@ jobs:
       ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
       YEAR: ${{ inputs.year || '' }}
       CIRCUIT: ${{ inputs.circuit || 'men' }}
+      # Women's rows are not part of this sync; the server only sweeps men's events.
+      # A run started by a push to this file (to test an edit) only lists what it would hide.
+      SWEEP_APPLY: ${{ github.event_name == 'push' && 'false' || inputs.sweep_apply || 'true' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -123,6 +129,35 @@ jobs:
                           time.sleep(20 * attempt)
               print(f'{year}: upserted {total} ITF editions')
               grand_total += total
+
+              # ITF is the source of truth for ITF events. Send the exact list of events this run fetched and
+              # hide any future event in the same date window that is not on it (a renamed, moved or dropped
+              # event used to stay "held" beside the real one). The server refuses unless the list matches
+              # most of what is held, so a blocked or partial fetch cannot wipe rows. Never fails the run.
+              try:
+                  starts = sorted(r['start_date'] for r in rows)
+                  sweep = urllib.request.Request(
+                      f"{base}/api/sweep-itf-stale?apply={os.environ.get('SWEEP_APPLY', 'true')}",
+                      data=json.dumps({
+                          'from': starts[0], 'to': starts[-1],
+                          'rows': [{'slug': r['slug'], 'year': r['year']} for r in rows],
+                      }).encode(),
+                      method='POST',
+                      headers={'Content-Type': 'application/json', 'X-Admin-Secret': secret,
+                               'Accept': 'application/json',
+                               'User-Agent': 'TennisCutsITFSync/1.0 (+https://tenniscuts.com)'},
+                  )
+                  with urllib.request.urlopen(sweep, timeout=120) as res:
+                      out = json.loads(res.read())
+                  if out.get('refused'):
+                      print(f"  {year} stale sweep refused: {out.get('reason')}")
+                  else:
+                      print(f"  {year} stale sweep (apply={out.get('apply')}): {out.get('hidden')} hidden, "
+                            f"{out.get('staleCount')} stale of {out.get('held')} held")
+                      for s in (out.get('stale') or [])[:30]:
+                          print(f"    stale {s['slug']} ({s['year']}, {s['start_date']})")
+              except Exception as exc:
+                  print(f'  {year} stale sweep skipped: {exc}')
 
           print(f'TOTAL ITF EDITIONS UPSERTED: {grand_total}')
           if grand_total == 0:
