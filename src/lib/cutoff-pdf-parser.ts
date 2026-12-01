@@ -427,7 +427,8 @@ function parseLastDirectAcceptance(lines: string[]): ParsedNameRank | null {
 // "2Bye" with no parentheses, so they never match.
 function parseByesCount(lines: string[], ldaIndex: number): number | null {
   if (ldaIndex === -1) return null;
-  const COUNT = /\bbyes?\s*\(\s*(\d{1,3})\s*\)/i;
+  // "Byes (10)", "Byes (x2)" and "BYE x2" (Playford 2026 qualifying) all mean that many empty slots.
+  const COUNT = /\bbyes?\s*(?:\(\s*[x×]?\s*(\d{1,3})\s*\)|[x×]\s*(\d{1,3})(?!\d))/i;
 
   // The count can be glued straight onto the label, "LAST DIRECT ACCEPTANCEByes (6)", where there is no
   // word boundary before "Byes". Take the label out of the line before looking for it.
@@ -435,7 +436,7 @@ function parseByesCount(lines: string[], ldaIndex: number): number | null {
   const after = [labelLine, ...lines.slice(ldaIndex + 1, ldaIndex + 6)];
   for (const line of after) {
     const match = line.match(COUNT);
-    if (match) return Number(match[1]);
+    if (match) return Number(match[1] ?? match[2]);
   }
 
   // 2022-23 sheets print the box's text on the line before the label, glued to the supervisor:

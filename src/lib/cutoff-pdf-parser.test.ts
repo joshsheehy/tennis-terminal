@@ -80,6 +80,14 @@ describe('byes and alternates in the Last Direct Acceptance box', () => {
     expect(parsed.byes_count).toBe(3);
   });
 
+  it('reads "BYE x2" and "Byes (x2)" as two open slots, not a cut (Playford 2026 qualifying, Noumea 2023)', () => {
+    for (const box of ['BYE x2', 'BYE x2ATP SUPERVISOR', 'Byes (x2)', 'Byes ( x 2 )']) {
+      const parsed = parseOfficialPdfCutoffText(['Last Direct Acceptance', box, 'ATP Supervisor', 'John Blom'].join('\n'));
+      expect(parsed.last_direct_acceptance_rank, box).toBeNull();
+      expect(parsed.byes_count, box).toBe(2);
+    }
+  });
+
   it('handles the label and Byes on one line, and a single bye', () => {
     const parsed = parseOfficialPdfCutoffText('LAST DIRECT ACCEPTANCE Byes (1) ATP SUPERVISOR');
     expect(parsed.last_direct_acceptance_rank).toBeNull();
