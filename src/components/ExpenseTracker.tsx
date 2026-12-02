@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { accountApi } from '@/lib/account-client';
+import { noteGoodMoment } from '@/lib/review-prompt';
 import {
   CURRENCIES,
   EXPENSE_CATEGORIES,
@@ -114,6 +115,7 @@ export default function ExpenseTracker({
       editing ? list.map((x) => (x.id === editing ? result.expense : x)) : [result.expense, ...list]
     );
     stopEdit();
+    if (!editing) void noteGoodMoment();
   }
 
   async function remove(id: string) {

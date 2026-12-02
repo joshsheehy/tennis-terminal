@@ -1,3 +1,4 @@
+import { GetAppLink, RateAppLink } from '@/components/AppStoreLinks';
 import type { Metadata } from 'next';
 import type { CSSProperties } from 'react';
 import { SITE_NAME } from '@/lib/brand';
@@ -96,6 +97,11 @@ export default function SupportPage() {
           the ITF or any tournament.
         </p>
       </section>
+
+      <p style={pStyle}>
+        Enjoying it? <RateAppLink />.
+      </p>
+      <GetAppLink />
     </main>
   );
 }

@@ -6,7 +6,7 @@ import AppTabBar from '@/components/AppTabBar';
 import AppPushBoot from '@/components/AppPushBoot';
 import { APP_USER_AGENT_TOKEN } from '@/lib/nav';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
-import { SITE_NAME, SITE_URL, SITE_DESCRIPTION } from '@/lib/brand';
+import { APP_STORE_ID, SITE_NAME, SITE_URL, SITE_DESCRIPTION } from '@/lib/brand';
 
 // Self-hosted at build time by next/font — no runtime request to Google.
 // Variable weight + width: body text runs at normal width, headings use a
@@ -29,6 +29,8 @@ export const metadata: Metadata = {
   },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
+  // Safari on iPhone shows Apple's dismissible "open in the App Store" banner.
+  itunes: { appId: APP_STORE_ID },
   keywords: [
     'tennis entry cutoffs',
     'tennis cut ranking',

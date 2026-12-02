@@ -1,3 +1,4 @@
+import { GetAppLink } from '@/components/AppStoreLinks';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import LoginForm from '@/components/LoginForm';
@@ -28,6 +29,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <p className="page-footnote" style={{ marginTop: 24 }}>
         By signing in you agree to our <a href="/privacy">privacy policy</a>.
       </p>
+      <GetAppLink />
     </main>
   );
 }

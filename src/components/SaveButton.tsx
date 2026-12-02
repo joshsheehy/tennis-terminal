@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { accountApi, fetchMe, loginHref } from '@/lib/account-client';
+import { noteGoodMoment } from '@/lib/review-prompt';
 
 // Saves one or more editions to the signed-in user's schedule. One edition
 // (a tournament page) toggles save/unsave; several (a Builder schedule) saves
@@ -64,6 +65,7 @@ export default function SaveButton({
     }
     const have = new Set(result.savedEditionIds);
     setSaved(editionIds.every((id) => have.has(id)));
+    if (!removing) void noteGoodMoment();
   }
 
   if (editionIds.length === 0) return null;

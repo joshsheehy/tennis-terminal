@@ -1867,3 +1867,8 @@ li + li > .exp-item, li.exp-item + li.exp-item { border-top: 1px solid var(--bor
 .exp-item__edit { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .exp-item__pencil { color: var(--text-faint); font-size: 14px; }
 .exp-item--editing { background: var(--brand-soft); }
+
+/* "Get the app": for website visitors, never inside the app itself. */
+.get-app { margin: 14px 0 0; text-align: center; font-size: 14px; font-weight: 600; }
+.get-app a { color: var(--brand-ink); }
+html.in-app .get-app { display: none; }

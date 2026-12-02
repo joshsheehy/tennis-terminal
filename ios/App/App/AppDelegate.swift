@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import StoreKit
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -68,9 +69,34 @@ class MainViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         webView?.allowsBackForwardNavigationGestures = true
+        bridge?.registerPluginInstance(ReviewPromptPlugin())
         view.backgroundColor = Self.chrome
         webView?.backgroundColor = Self.chrome
         webView?.scrollView.backgroundColor = Self.chrome
         webView?.underPageBackgroundColor = Self.chrome
+    }
+}
+
+// Lets the web page ask for Apple's own rating sheet (see
+// src/lib/review-prompt.ts). iOS decides whether it actually appears.
+@objc(ReviewPromptPlugin)
+class ReviewPromptPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "ReviewPromptPlugin"
+    let jsName = "ReviewPrompt"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func request(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            if let scene = self.bridge?.viewController?.view.window?.windowScene {
+                if #available(iOS 16.0, *) {
+                    AppStore.requestReview(in: scene)
+                } else {
+                    SKStoreReviewController.requestReview(in: scene)
+                }
+            }
+            call.resolve()
+        }
     }
 }

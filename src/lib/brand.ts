@@ -10,3 +10,6 @@ export const SITE_DESCRIPTION =
 
 // Brand green from the TennisCuts logo (the up-trend line + "Cuts" wordmark).
 export const BRAND_GREEN = '#3CB043';
+
+// The app's numeric App Store id (apps.apple.com/app/id…).
+export const APP_STORE_ID = '6826931209';

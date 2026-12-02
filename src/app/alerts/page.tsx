@@ -8,6 +8,7 @@ import { currentUserFromCookies } from '@/lib/auth-request';
 import { APP_USER_AGENT_TOKEN } from '@/lib/nav';
 import { getAlertPrefsForEmail } from '@/lib/subscribers';
 import { SITE_NAME } from '@/lib/brand';
+import { GetAppLink } from '@/components/AppStoreLinks';
 import { shareMetadata } from '@/lib/share-meta';
 
 export const dynamic = 'force-dynamic';
@@ -113,6 +114,7 @@ export default async function AlertsPage() {
         We only use your email to send the alerts you pick. See the{' '}
         <a href="/privacy">privacy policy</a>.
       </p>
+      <GetAppLink />
 
       <AlertsRules>
         <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: '0 0 16px', lineHeight: 1.5 }}>

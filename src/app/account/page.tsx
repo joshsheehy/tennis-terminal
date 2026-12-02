@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import AccountActions from '@/components/AccountActions';
 import AlertOffer from '@/components/AlertOffer';
+import { GetAppLink, RateAppLink } from '@/components/AppStoreLinks';
 import SavedTournaments from '@/components/SavedTournaments';
 import { alertsTokenForEmail, listSavedEditionIds } from '@/lib/accounts';
 import { currentUserFromCookies } from '@/lib/auth-request';
@@ -107,9 +108,10 @@ export default async function AccountPage() {
           )}
         </p>
         <p className="account-box__line">
-          <a href="/support">Help &amp; support</a> · <a href="/privacy">Privacy policy</a>
+          <a href="/support">Help &amp; support</a> · <a href="/privacy">Privacy policy</a> · <RateAppLink />
         </p>
         <AccountActions />
+        <GetAppLink />
       </section>
     </main>
   );
