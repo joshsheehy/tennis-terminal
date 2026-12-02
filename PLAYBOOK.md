@@ -173,6 +173,26 @@ except a one-line heartbeat on Mondays (UTC). It never touches ATP Player Zone: 
 To change its behaviour, edit the routine's prompt (claude.ai/code/routines), not this repo; keep this
 section in step with it.
 
+## ITF events: the ITF calendar is the source of truth
+
+`itf-sync.yml` fetches the men's ITF calendar on a runner (itftennis.com blocks Railway) and posts it to
+`/api/import-itf-rows`. Two rules keep our ITF rows equal to ITF's list:
+
+- **Season by date.** An event is filed under the season its start date belongs to (`getAtpEditionYearForStartDate`),
+  not the season that was requested. 28 Dec 2026 is 2027 week 1, and both the 2026 and 2027 requests return that
+  week; it used to be stored twice (2026 wk 52 and 2027 wk 1).
+- **Stale sweep.** After each season is posted, the run sends the exact slug + season list it fetched to
+  `/api/sweep-itf-stale`, which hides future men's events in that date window that are not on it (a renamed
+  event, e.g. "M15 Sunrise, FL" -> "M15 Sunrise", or one ITF re-categorised, e.g. M15 -> M25 Antalya, used to stay
+  `held` beside the real one). It refuses unless the list matches 80%+ of what is held, never hides a row with
+  cuts, and a blocked fetch just skips it. A push to the workflow runs as a dry run; a manual run takes
+  `sweep_apply`.
+
+To compare by hand, read https://www.world.tennis/en/tournament-calendar/mens-world-tennis-tour-calendar/ (month
+by month) against `/api/debug-week?year=&from=&to=`. The ATP side has no such sweep: duplicates there come from the
+same tournament under two names, found with `/api/same-week-duplicates?from=2026` and merged with
+`/api/merge-tournaments` plus an entry in `tournament-aliases.ts`.
+
 ## Cut after alternates (weekly)
 
 `.github/workflows/after-alts.yml` runs daily, singles and doubles together, with no manual step. It captures

@@ -126,4 +126,13 @@ export const TOURNAMENT_ALIASES: TournamentAlias[] = [
       'ProTennisLive under a second code (8003) beside the usual 6239; both sheets are the same ' +
       'event and carried identical cuts. quimper-quimper holds 2022-2027.',
   },
+  {
+    aliasSlug: 'bogota',
+    canonicalSlug: 'bogota-los-lagartos',
+    reason:
+      'The November Bogotá Challenger 75 (week 48; 30 Nov 2026, 24 Nov 2025) is "Bogotá (Los Lagartos)" ' +
+      'on the official calendar and plain "Bogota" in other sources. Both rows sat in the week of 30 ' +
+      'November 2026 with the same cuts. The July event is a separate tournament (bogota-bogota, ' +
+      'ProTennisLive 7389) and stays separate.',
+  },
 ];
