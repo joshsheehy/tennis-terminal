@@ -79,15 +79,14 @@ describe('parseItfCalendarItem', () => {
     expect(result.surface).toBe('Unknown');
   });
 
-  it('accepts late-December season openers as week 1 of the next season', () => {
-    // Real case: "M25 Marrakech, 29 Dec to 04 Jan 2026" in the 2026 calendar.
-    const result = parseItfCalendarItem(
-      { tournamentName: 'M25 Marrakech', startDate: '2025-12-29T00:00:00', location: 'Marrakech', hostNation: 'Morocco', category: 'M25', surfaceDesc: 'Clay' },
-      2026
-    );
+  it('keeps a late-December opener in the year it starts in, not the next season', () => {
+    // "M25 Marrakech, 29 Dec to 04 Jan 2026" belongs to 2025's last week; the 2026 request skips it so
+    // it is stored once, on its own week, instead of also landing on 2026 week 1.
+    const opener = { tournamentName: 'M25 Marrakech', startDate: '2025-12-29T00:00:00', location: 'Marrakech', hostNation: 'Morocco', category: 'M25', surfaceDesc: 'Clay' };
+    expect(isParseFailure(parseItfCalendarItem(opener, 2026))).toBe(true);
+    const result = parseItfCalendarItem(opener, 2025);
     if (isParseFailure(result)) throw new Error(result.reason);
-    expect(result.year).toBe(2026);
-    expect(result.week).toBe(1);
+    expect(result.year).toBe(2025);
     expect(result.start_date).toBe('2025-12-29');
   });
 
@@ -114,24 +113,20 @@ describe('parseItfCalendarResponse', () => {
   });
 });
 
-describe('season of an event is decided by its date', () => {
-  const opener = { ...monastir, startDate: '2026-12-28T00:00:00', endDate: '2027-01-03T00:00:00' };
+describe('each week of the new year boundary keeps its own week', () => {
+  const dec28 = { ...monastir, startDate: '2026-12-28T00:00:00', endDate: '2027-01-03T00:00:00' };
+  const jan4 = { ...monastir, startDate: '2027-01-04T00:00:00', endDate: '2027-01-10T00:00:00' };
 
-  it('files the 28 Dec 2026 opener as 2027 week 1 whichever season asked for it', () => {
-    // Both the 2026 and the 2027 request return this event; it used to be stored once under each.
-    for (const requested of [2026, 2027]) {
-      const r = parseItfCalendarItem(opener, requested);
-      expect(isParseFailure(r)).toBe(false);
-      if (!isParseFailure(r)) {
-        expect(r.year).toBe(2027);
-        expect(r.week).toBe(1);
-      }
-    }
+  it('stores M15 Monastir 28 Dec once, as 2026 week 52 (the 2027 request skips it)', () => {
+    // Both seasons' requests return this week; it used to be stored under each (2026 wk 52 and 2027 wk 1).
+    const in2026 = parseItfCalendarItem(dec28, 2026);
+    expect(isParseFailure(in2026) ? null : [in2026.year, in2026.week]).toEqual([2026, 52]);
+    expect(isParseFailure(parseItfCalendarItem(dec28, 2027))).toBe(true);
   });
 
-  it('keeps a mid-December event in the season it is played in', () => {
-    const r = parseItfCalendarItem({ ...monastir, startDate: '2026-12-14T00:00:00' }, 2026);
-    expect(isParseFailure(r) ? null : [r.year, r.week]).toEqual([2026, 50]);
+  it('puts M15 Monastir 4 Jan on 2027 week 1, a different week from 28 Dec', () => {
+    const r = parseItfCalendarItem(jan4, 2027);
+    expect(isParseFailure(r) ? null : [r.year, r.week]).toEqual([2027, 1]);
   });
 });
 

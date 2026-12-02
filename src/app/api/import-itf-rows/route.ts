@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { upsertItfEvents, ITF_SOURCE, type ParsedItfEvent } from '@/lib/itf-calendar';
-import { getAtpEditionYearForStartDate } from '@/lib/atp-week';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,10 +29,7 @@ function validateEvent(raw: unknown, year: number): { event?: ParsedItfEvent; er
   if (!name) return { error: 'missing name' };
   if (!level.startsWith('ITF')) return { error: `bad level "${level}"` };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start_date)) return { error: `bad start_date "${start_date}"` };
-  // A row is filed under the season its date belongs to, so the 28 Dec opener of a season's request carries
-  // the NEXT year (see parseItfCalendarItem).
-  const expectedYear = getAtpEditionYearForStartDate(start_date, year);
-  if (Number(r.year) !== expectedYear) return { error: `row year ${r.year} != ${expectedYear}` };
+  if (Number(r.year) !== year) return { error: `row year ${r.year} != ${year}` };
   if (end_date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(end_date)) return { error: `bad end_date "${end_date}"` };
   if (week !== null && (!Number.isInteger(week) || week < 1 || week > 53)) return { error: `bad week "${r.week}"` };
   if (source_url !== null && !/^https:\/\/www\.itftennis\.com\//.test(source_url)) return { error: 'source_url must be itftennis.com' };
@@ -44,7 +40,7 @@ function validateEvent(raw: unknown, year: number): { event?: ParsedItfEvent; er
       name,
       city: city || name,
       country: r.country == null ? null : String(r.country),
-      year: expectedYear,
+      year,
       week,
       start_date,
       end_date,

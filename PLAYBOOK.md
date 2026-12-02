@@ -178,9 +178,10 @@ section in step with it.
 `itf-sync.yml` fetches the men's ITF calendar on a runner (itftennis.com blocks Railway) and posts it to
 `/api/import-itf-rows`. Two rules keep our ITF rows equal to ITF's list:
 
-- **Season by date.** An event is filed under the season its start date belongs to (`getAtpEditionYearForStartDate`),
-  not the season that was requested. 28 Dec 2026 is 2027 week 1, and both the 2026 and 2027 requests return that
-  week; it used to be stored twice (2026 wk 52 and 2027 wk 1).
+- **Own year, own week.** An event is kept only by the request for the calendar year it starts in. ITF's opener
+  week (28 Dec 2026) is returned by both the 2026 and 2027 requests; it used to be kept by both (2026 wk 52 and
+  2027 wk 1), so it showed twice and shared "Week 1" with the 4 Jan events. Now 28 Dec 2026 is 2026 week 52 and
+  4 Jan 2027 is 2027 week 1 (the M15 Monastir pair on those weeks are two real events, each on its own week).
 - **Stale sweep.** After each season is posted, the run sends the exact slug + season list it fetched to
   `/api/sweep-itf-stale`, which hides future men's events in that date window that are not on it (a renamed
   event, e.g. "M15 Sunrise, FL" -> "M15 Sunrise", or one ITF re-categorised, e.g. M15 -> M25 Antalya, used to stay

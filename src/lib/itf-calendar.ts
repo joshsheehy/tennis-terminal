@@ -1,5 +1,5 @@
 import slugify from 'slugify';
-import { getAtpEditionYearForStartDate, getAtpWeekForSeason } from './atp-week';
+import { getAtpWeekForSeason } from './atp-week';
 
 // ITF World Tennis Tour calendar import.
 //
@@ -102,17 +102,13 @@ export function parseItfCalendarItem(
 
   if (!name) return { reason: 'missing tournament name', raw };
   if (!start_date) return { reason: `unparseable start date "${startRaw ?? ''}"`, raw };
-  // Trust the requested season window, but guard against the API returning
-  // neighbouring-year rows at the window edges. ITF's season opener can start
-  // in late December of the prior year (e.g. "M25 Marrakech, 29 Dec to 04 Jan
-  // 2026" → start 2025-12-29 in the 2026 calendar); those count as week 1.
+  // An event belongs to the calendar year it STARTS in, and only that season's request keeps it. ITF's
+  // opener week ("M25 Bali, 28 Dec to 03 Jan 2027") is returned by both neighbouring seasons' requests;
+  // it used to be kept by both (2026 week 52 AND 2027 week 1), so every opener showed up twice, and
+  // counting it as 2027 "week 1" put it in the same week as the 4 Jan events. Each week stays its own:
+  // 28 Dec 2026 is 2026 week 52, 4 Jan 2027 is 2027 week 1.
   const startYear = Number(start_date.slice(0, 4));
-  const inSeason =
-    startYear === seasonYear ||
-    (startYear === seasonYear - 1 &&
-      start_date.slice(5, 7) === '12' &&
-      Number(start_date.slice(8, 10)) >= 26);
-  if (!inSeason) {
+  if (startYear !== seasonYear) {
     return { reason: `start date ${start_date} outside season ${seasonYear}`, raw };
   }
 
@@ -140,19 +136,13 @@ export function parseItfCalendarItem(
   const level = category ? `ITF ${category}` : 'ITF';
   const slug = slugify(`itf-${name}-${start_date}`, { lower: true, strict: true, trim: true });
 
-  // File the event under the season its DATE belongs to, not the season that was requested. The
-  // 28 Dec 2026 week was returned by both the 2026 and the 2027 request, so every event that week was
-  // stored twice (2026 week 52 and 2027 week 1) and the Monastir/Bali/Marrakech openers showed up
-  // twice. Dec 28 counts as 2027 week 1 (see atp-week.ts).
-  const year = getAtpEditionYearForStartDate(start_date, seasonYear);
-
   return {
     slug,
     name,
     city,
     country,
-    year,
-    week: getAtpWeekForSeason(start_date, year),
+    year: seasonYear,
+    week: getAtpWeekForSeason(start_date, seasonYear),
     start_date,
     end_date: toIsoDate(endRaw),
     level,

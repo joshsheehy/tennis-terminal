@@ -186,6 +186,12 @@ export default function SwingsView({
   });
   const [selectedWeek, setSelectedWeek] = useState(() => {
     try {
+      // Arrived by stepping BACK from the next season's first week: open on this season's last week
+      // that has events (the flag is cleared by an effect below, so a double initialiser can't lose it).
+      if (sessionStorage.getItem(`swings.goLast:${data.year}`)) {
+        const weeks = data.events.map((e) => e.week).filter((w) => w >= 1 && w <= MAX_WEEK);
+        if (weeks.length) return Math.max(...weeks);
+      }
       const saved = Number(sessionStorage.getItem(`swings.week:${data.year}`));
       if (Number.isInteger(saved) && saved >= 1 && saved <= MAX_WEEK) return saved;
     } catch {
@@ -358,6 +364,14 @@ export default function SwingsView({
     else if (current.length) syncBuildParam(current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem(`swings.goLast:${data.year}`);
+    } catch {
+      // ignore
+    }
+  }, [data.year]);
 
   // Remember which week the builder is on (per year) so returning from a
   // tournament page reopens the same week, not "today".
@@ -576,6 +590,18 @@ export default function SwingsView({
     }
     setYear(nextSeason);
   };
+  // The mirror image: from the first week of a season, step back into the previous one and land on its
+  // last week with events (so the back arrow never dead-ends at January).
+  const prevSeason = SEASONS.includes(data.year - 1) ? data.year - 1 : null;
+  const backIntoPreviousSeason = () => {
+    if (prevSeason == null) return;
+    try {
+      sessionStorage.setItem(`swings.goLast:${prevSeason}`, '1');
+    } catch {
+      // the previous season opens at its saved/current week instead
+    }
+    setYear(prevSeason);
+  };
   const toggleGroup = (g: LevelGroup) => {
     const next = new Set(data.groups);
     if (next.has(g)) next.delete(g);
@@ -763,6 +789,8 @@ export default function SwingsView({
           onGoToWeek={setSelectedWeek}
           nextSeason={nextSeason}
           onNextSeason={continueIntoNextSeason}
+          prevSeason={prevSeason}
+          onPrevSeason={backIntoPreviousSeason}
           bookedStop={chain.find((e) => e.week === selectedWeek) ?? null}
           onAdd={addStop}
           onRemove={removeStop}
@@ -905,6 +933,8 @@ function BuilderPanel({
   onGoToWeek,
   nextSeason,
   onNextSeason,
+  prevSeason,
+  onPrevSeason,
   bookedStop,
   onAdd,
   onRemove,
@@ -941,6 +971,8 @@ function BuilderPanel({
   /** The following season when the site serves it (null = none), and the jump into it. */
   nextSeason: number | null;
   onNextSeason: () => void;
+  prevSeason: number | null;
+  onPrevSeason: () => void;
   /** The stop already on the schedule for the week being browsed, if any — its rivals can't be added. */
   bookedStop: SwingMapEvent | null;
   onAdd: (editionId: string) => void;
@@ -1206,12 +1238,26 @@ function BuilderPanel({
   // stepping never lands on a dead week.
   const weekNav = (title: string) => (
     <div className="weeknav">
+      {/* Before the season's first week, the back chevron carries on into the previous
+          season (mirror of the forward chevron below) rather than going dead. */}
       <button
         className="weeknav__btn"
-        disabled={prevWeek == null}
-        onClick={() => prevWeek != null && onGoToWeek(prevWeek)}
-        aria-label={prevWeek != null ? `Back to ${weekDateLabel(year, prevWeek)}` : 'No earlier week with tournaments'}
-        title={prevWeek != null ? `Back to ${weekDateLabel(year, prevWeek)}` : undefined}
+        disabled={prevWeek == null && prevSeason == null}
+        onClick={() => (prevWeek != null ? onGoToWeek(prevWeek) : onPrevSeason())}
+        aria-label={
+          prevWeek != null
+            ? `Back to ${weekDateLabel(year, prevWeek)}`
+            : prevSeason != null
+              ? `Back into ${prevSeason}`
+              : 'No earlier week with tournaments'
+        }
+        title={
+          prevWeek != null
+            ? `Back to ${weekDateLabel(year, prevWeek)}`
+            : prevSeason != null
+              ? `Back into ${prevSeason}`
+              : undefined
+        }
       >
         ‹
       </button>
@@ -1298,7 +1344,12 @@ function BuilderPanel({
           ← Back to {weekDateLabel(year, prevWeek)}
         </button>
       )}
-      {nextWeek == null && prevWeek == null && (
+      {prevWeek == null && prevSeason != null && (
+        <button className="builder-jump builder-jump--ghost" onClick={onPrevSeason}>
+          ← Back into {prevSeason}
+        </button>
+      )}
+      {nextWeek == null && prevWeek == null && nextSeason == null && prevSeason == null && (
         <p className="builder-empty__hint">
           Nothing matches these filters in {year} — try turning more levels or surfaces on above.
         </p>
