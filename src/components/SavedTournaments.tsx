@@ -38,10 +38,10 @@ function badge(start: string | null): { month: string; day: string } {
 
 // The tournament's spend, or the way to start logging it. Two currencies fit;
 // any more are folded into "+N".
-function ExpenseChip({ editionId, name, totals }: { editionId: string; name: string; totals?: string[] }) {
+function ExpenseChip({ editionId, name, totals, tab }: { editionId: string; name: string; totals?: string[]; tab: Tab }) {
   return (
     <a
-      href={`/expenses/${editionId}`}
+      href={`/expenses/${editionId}?tab=${tab}`}
       className={`saved-row__spend${totals ? '' : ' saved-row__spend--empty'}`}
       aria-label={totals ? `Expenses for ${name}: ${totals.join(', ')}` : `Add expenses for ${name}`}
     >
@@ -137,7 +137,7 @@ export default function SavedTournaments({
             const b = badge(r.start);
             return (
               <li key={r.editionId} className={`saved-row saved-row--${r.phase}`}>
-                <Link href={`/tournaments/${r.slug}?year=${r.year}&from=%2Faccount`} className="saved-row__link">
+                <Link href={`/tournaments/${r.slug}?year=${r.year}&from=${encodeURIComponent(`/account?tab=${tab}`)}`} className="saved-row__link">
                   <span className="saved-row__date" aria-hidden="true">
                     <span className="saved-row__month">{b.month}</span>
                     <span className="saved-row__day">{b.day}</span>
@@ -153,7 +153,7 @@ export default function SavedTournaments({
                 {!editing && (
                   <span className="saved-row__side">
                     <span className="saved-row__when">{r.label}</span>
-                    <ExpenseChip editionId={r.editionId} name={displayName(r.name)} totals={spentOn[r.editionId]} />
+                    <ExpenseChip editionId={r.editionId} name={displayName(r.name)} totals={spentOn[r.editionId]} tab={tab} />
                   </span>
                 )}
                 {editing && (

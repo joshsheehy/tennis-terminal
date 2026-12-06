@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import AccountActions from '@/components/AccountActions';
 import AlertOffer from '@/components/AlertOffer';
 import { GetAppLink, RateAppLink } from '@/components/AppStoreLinks';
+import ReloadOnReturn from '@/components/ReloadOnReturn';
 import SavedTournaments from '@/components/SavedTournaments';
 import { alertsTokenForEmail, listSavedEditionIds } from '@/lib/accounts';
 import { currentUserFromCookies } from '@/lib/auth-request';
@@ -32,7 +33,8 @@ function isoDay(value: string | Date | null): string | null {
   return String(value).slice(0, 10);
 }
 
-export default async function AccountPage() {
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const askedTab = (await searchParams).tab;
   const user = await currentUserFromCookies();
   if (!user) redirect('/login?next=/account');
 
@@ -90,7 +92,8 @@ export default async function AccountPage() {
         <span aria-hidden="true">›</span>
       </Link>
 
-      <SavedTournaments groups={withLabels} initialTab={defaultTab(grouped)} spentOn={spentOn} />
+      <ReloadOnReturn />
+      <SavedTournaments groups={withLabels} initialTab={askedTab === 'past' || askedTab === 'upcoming' ? askedTab : defaultTab(grouped)} spentOn={spentOn} />
 
       <section className="account-box">
         <h2 className="section-title">Account</h2>

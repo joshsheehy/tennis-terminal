@@ -1872,3 +1872,4 @@ li + li > .exp-item, li.exp-item + li.exp-item { border-top: 1px solid var(--bor
 .get-app { margin: 14px 0 0; text-align: center; font-size: 14px; font-weight: 600; }
 .get-app a { color: var(--brand-ink); }
 html.in-app .get-app { display: none; }
+.exp-title__year { font-weight: 500; color: var(--text-muted); white-space: nowrap; }
