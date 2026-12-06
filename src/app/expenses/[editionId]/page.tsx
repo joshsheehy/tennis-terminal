@@ -54,7 +54,14 @@ export default async function TournamentExpensesPage({
       <p className="page-lede" style={{ marginBottom: 18 }}>
         {[where, e.level, dates ? `${dates}, ${e.year}` : null].filter(Boolean).join(' · ')}
       </p>
-      <ExpenseTracker editionId={editionId} initial={expenses} display={display} results={results}>
+      <ExpenseTracker
+        key={editionId}
+        editionId={editionId}
+        label={`${e.name.replace(/,\s*[A-Z]{2}$/, '')} · ${e.year}`}
+        initial={expenses}
+        display={display}
+        results={results}
+      >
         <ResultCard editionId={editionId} table={prizeTable} results={results} />
       </ExpenseTracker>
       <p className="page-footnote" style={{ marginTop: 18 }}>

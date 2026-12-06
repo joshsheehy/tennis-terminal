@@ -44,6 +44,7 @@ export default function ExpenseTracker({
   initial,
   display,
   results = [],
+  label,
   children,
 }: {
   editionId: string;
@@ -51,6 +52,8 @@ export default function ExpenseTracker({
   /** The currency totals are shown in, or AS_PAID. */
   display: string;
   results?: ShownResult[];
+  /** Which tournament this is, e.g. "Ankara · 2025", named when a cost is saved. */
+  label: string;
   /** The result card, shown between the totals and the add form. */
   children?: React.ReactNode;
 }) {
@@ -62,6 +65,8 @@ export default function ExpenseTracker({
   const [busy, setBusy] = useState(false);
   // The expense being changed, if any: the form then saves over it.
   const [editing, setEditing] = useState<string | null>(null);
+  // Says where the last cost went, so a wrong page is noticed straight away.
+  const [confirmation, setConfirmation] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -114,6 +119,8 @@ export default function ExpenseTracker({
     setExpenses((list) =>
       editing ? list.map((x) => (x.id === editing ? result.expense : x)) : [result.expense, ...list]
     );
+    const amountText = formatMoney(result.expense.amountCents, result.expense.currency);
+    setConfirmation(editing ? `Saved ${amountText} at ${label}.` : `Added ${amountText} to ${label}.`);
     stopEdit();
     if (!editing) void noteGoodMoment();
   }
@@ -209,6 +216,11 @@ export default function ExpenseTracker({
         {error && (
           <p role="alert" className="form-status form-status--error">
             {error}
+          </p>
+        )}
+        {confirmation && !error && (
+          <p role="status" className="form-status form-status--ok">
+            {confirmation}
           </p>
         )}
       </form>
