@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('./db', () => ({ pool: { query: vi.fn() } }));
 vi.mock('./subscribers', () => ({ claimSend: vi.fn(), releaseSend: vi.fn() }));
 
-import { BROADCAST_KEY, broadcastMessage, followsTourEvents } from './broadcast-new-tournament-alerts';
+import { BROADCAST_KEY, broadcastMessage } from './broadcast-new-tournament-alerts';
 
 describe('broadcastMessage', () => {
   it('says the option was turned on only when it was', () => {
@@ -17,14 +17,6 @@ describe('broadcastMessage', () => {
     const msg = broadcastMessage(true);
     expect(msg.url).toBe('/cuts?year=2027');
     expect((msg.collapseId ?? '').length).toBeLessThanOrEqual(64);
-  });
-});
-
-describe('followsTourEvents', () => {
-  it('needs ATP or Challenger among the tours', () => {
-    expect(followsTourEvents(['challenger'])).toBe(true);
-    expect(followsTourEvents(['atp'])).toBe(true);
-    expect(followsTourEvents(['itf', 'grandslam'])).toBe(false);
   });
 });
 

@@ -49,6 +49,9 @@ export async function ensureSubscriberTables(): Promise<void> {
     `alter table alert_subscribers
        add column if not exists new_tournament_push boolean not null default false;`
   );
+  // New people start with it on (existing rows were switched on by the one-time
+  // announcement, src/lib/broadcast-new-tournament-alerts.ts); they can turn it off.
+  await pool.query(`alter table alert_subscribers alter column new_tournament_push set default true;`);
   await pool.query(`
     create table if not exists alert_sends (
       id uuid primary key default gen_random_uuid(),
@@ -265,7 +268,7 @@ export async function saveAlertPrefsForEmail(
   await ensureSubscriberTables();
   const result = await pool.query<{ created: boolean; unsubscribe_token: string }>(
     `insert into alert_subscribers (email, categories, include_doubles, reminder_hours, active, unsubscribed_at, new_tournament_push)
-     values ($1, $2, $3, $4, $5, case when $5 then null else now() end, coalesce($6::boolean, false))
+     values ($1, $2, $3, $4, $5, case when $5 then null else now() end, coalesce($6::boolean, true))
      on conflict (email) do update
        set categories = excluded.categories,
            include_doubles = excluded.include_doubles,

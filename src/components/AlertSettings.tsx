@@ -39,7 +39,7 @@ const DEFAULT_PREFS: DevicePrefs = {
   categories: CATEGORY_OPTIONS.filter((c) => c.defaultOn).map((c) => c.key),
   includeDoubles: false,
   reminderHours: REMINDER_OPTIONS.filter((r) => r.defaultOn).map((r) => r.hours),
-  newTournamentPush: false,
+  newTournamentPush: true,
 };
 
 const toggleIn = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);

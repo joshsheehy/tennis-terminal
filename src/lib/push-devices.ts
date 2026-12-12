@@ -41,6 +41,8 @@ export function ensurePushTables(): Promise<void> {
     await pool.query(`alter table push_devices add column if not exists reminder_hours integer[] not null default array[24];`);
     // Push when new ATP / Challenger tournaments are added (sql/026).
     await pool.query(`alter table push_devices add column if not exists new_tournament_push boolean not null default false;`);
+    // New phones start with it on; they can turn it off in Alerts.
+    await pool.query(`alter table push_devices alter column new_tournament_push set default true;`);
     // Standalone devices have no alert_subscribers row, so they dedupe here
     // instead of in alert_sends.
     await pool.query(`
