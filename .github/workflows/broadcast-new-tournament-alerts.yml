@@ -1,0 +1,36 @@
+name: Announce new-tournament alerts (one-time push)
+
+# One-time: switches "new ATP & Challenger tournaments added" on for everyone
+# who already has push on, and sends them one notification that new
+# tournaments are listed (/api/broadcast-new-tournament-alerts). Manual only.
+# Dry run by default: it prints how many people it would reach and sends
+# nothing. Set send=true to actually send. Safe to re-run, each person is
+# told once.
+#
+#   gh workflow run broadcast-new-tournament-alerts.yml                 # counts only
+#   gh workflow run broadcast-new-tournament-alerts.yml -f send=true    # sends
+
+on:
+  workflow_dispatch:
+    inputs:
+      send:
+        description: 'true = actually send the notification (default: dry run, counts only)'
+        required: false
+        default: 'false'
+
+jobs:
+  broadcast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Announce
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
+          SEND: ${{ inputs.send }}
+        run: |
+          set -euo pipefail
+          base="${APP_URL%/}"; [[ "$base" == http* ]] || base="https://$base"
+          q=""; [ "$SEND" = "true" ] && q="?send=1"
+          curl --fail-with-body -sS --max-time 280 -X POST -H "X-Admin-Secret: $ADMIN_SECRET" \
+            "$base/api/broadcast-new-tournament-alerts$q" | jq .

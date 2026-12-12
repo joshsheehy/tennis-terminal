@@ -127,6 +127,15 @@ export const TOURNAMENT_ALIASES: TournamentAlias[] = [
       'event and carried identical cuts. quimper-quimper holds 2022-2027.',
   },
   {
+    aliasSlug: 'pune-1',
+    canonicalSlug: 'pune-pune',
+    reason:
+      'The Pune Challenger (history 2023-2026) is "Pune 1" on the 2027 official calendar (15 February) ' +
+      'because a second Pune event ("Pune 2", 22 February) follows it, and the calendar sync created it ' +
+      'as a separate tournament with no history. Merged by hand on 2026-12-12 so it keeps the cuts; ' +
+      '"Pune 2" is a new event and stays separate.',
+  },
+  {
     aliasSlug: 'bogota',
     canonicalSlug: 'bogota-los-lagartos',
     reason:
