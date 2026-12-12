@@ -5,8 +5,12 @@ name: New tournament alerts (Telegram)
 # postings, hand-entered rows). /api/announce-new-tournaments compares what's
 # listed with what has been announced and prepares the message; this sends it
 # with the bot token from this repo's secrets (Railway doesn't hold it), then
-# confirms so those tournaments aren't announced again. Every three hours,
-# offset from the calendar syncs (07:45, 08:15).
+# confirms so those tournaments aren't announced again. The same call also
+# pushes them to phones that turned on "new tournaments added" (the server
+# sends those; see /api/announce-new-tournaments).
+#
+# Runs right after each importer finishes (so a new calendar is announced
+# minutes after it lands, not hours), with an hourly run as the fallback.
 
 on:
   workflow_dispatch:
@@ -15,8 +19,13 @@ on:
         description: 'Show what would be announced without sending'
         required: false
         default: 'false'
+  workflow_run:
+    workflows:
+      - Official ATP calendar sync
+      - Tennis Cuts data sync
+    types: [completed]
   schedule:
-    - cron: '35 */3 * * *'
+    - cron: '35 * * * *'
 
 concurrency:
   group: tournament-alerts
@@ -37,9 +46,11 @@ jobs:
         run: |
           set -euo pipefail
           base="${APP_URL%/}"; [[ "$base" == http* ]] || base="https://$base"
+          # A dry run must not push to phones either, so say so to the server.
+          q=""; [ "$DRY" = "1" ] && q="?dry=1"
           res=$(curl --fail-with-body -sS --max-time 90 -X POST -H "X-Admin-Secret: $ADMIN_SECRET" \
-            "$base/api/announce-new-tournaments")
-          echo "$res" | jq '{baseline, recorded, count, tournaments}'
+            "$base/api/announce-new-tournaments$q")
+          echo "$res" | jq '{baseline, recorded, count, tournaments, push}'
           count=$(echo "$res" | jq -r '.count')
           if [ "$count" = "0" ] || [ "$DRY" = "1" ]; then exit 0; fi
 

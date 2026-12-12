@@ -42,6 +42,13 @@ export async function ensureSubscriberTables(): Promise<void> {
     `alter table alert_subscribers
        add column if not exists reminder_hours integer[] not null default array[24];`
   );
+  // Push when new ATP / Challenger tournaments are added to the schedule
+  // (opt-in; sql/026). Like the other preferences it applies to the account's
+  // phones; `active` (the email switch) never gates it.
+  await pool.query(
+    `alter table alert_subscribers
+       add column if not exists new_tournament_push boolean not null default false;`
+  );
   await pool.query(`
     create table if not exists alert_sends (
       id uuid primary key default gen_random_uuid(),
@@ -219,18 +226,19 @@ export type AccountAlertPrefs = {
   categories: Category[];
   includeDoubles: boolean;
   reminderHours: number[];
+  newTournamentPush: boolean;
 };
 
 export async function getAlertPrefsForEmail(rawEmail: string): Promise<AccountAlertPrefs> {
   await ensureSubscriberTables();
-  const result = await pool.query<Subscriber>(
-    `select id, email, active, categories, include_doubles, reminder_hours, unsubscribe_token
+  const result = await pool.query<Subscriber & { new_tournament_push: boolean }>(
+    `select id, email, active, categories, include_doubles, reminder_hours, unsubscribe_token, new_tournament_push
        from alert_subscribers where email = $1`,
     [rawEmail.trim().toLowerCase()]
   );
   const row = result.rows[0];
   if (!row) {
-    return { exists: false, emailOn: false, categories: ['grandslam', 'atp', 'challenger'], includeDoubles: false, reminderHours: [24] };
+    return { exists: false, emailOn: false, categories: ['grandslam', 'atp', 'challenger'], includeDoubles: false, reminderHours: [24], newTournamentPush: false };
   }
   return {
     exists: true,
@@ -238,22 +246,32 @@ export async function getAlertPrefsForEmail(rawEmail: string): Promise<AccountAl
     categories: row.categories,
     includeDoubles: row.include_doubles,
     reminderHours: normalizeReminderHours(row.reminder_hours),
+    newTournamentPush: row.new_tournament_push,
   };
 }
 
+// `newTournamentPush` left undefined keeps what is stored, so a client that
+// predates the option (an open page, an older app build) can't switch it off.
 export async function saveAlertPrefsForEmail(
   rawEmail: string,
-  prefs: { categories: Category[]; includeDoubles: boolean; reminderHours: number[]; emailOn: boolean }
+  prefs: {
+    categories: Category[];
+    includeDoubles: boolean;
+    reminderHours: number[];
+    emailOn: boolean;
+    newTournamentPush?: boolean;
+  }
 ): Promise<{ created: boolean; unsubscribeToken: string }> {
   await ensureSubscriberTables();
   const result = await pool.query<{ created: boolean; unsubscribe_token: string }>(
-    `insert into alert_subscribers (email, categories, include_doubles, reminder_hours, active, unsubscribed_at)
-     values ($1, $2, $3, $4, $5, case when $5 then null else now() end)
+    `insert into alert_subscribers (email, categories, include_doubles, reminder_hours, active, unsubscribed_at, new_tournament_push)
+     values ($1, $2, $3, $4, $5, case when $5 then null else now() end, coalesce($6::boolean, false))
      on conflict (email) do update
        set categories = excluded.categories,
            include_doubles = excluded.include_doubles,
            reminder_hours = excluded.reminder_hours,
            active = excluded.active,
+           new_tournament_push = coalesce($6::boolean, alert_subscribers.new_tournament_push),
            unsubscribed_at = case
              when excluded.active then null
              else coalesce(alert_subscribers.unsubscribed_at, now())
@@ -265,6 +283,7 @@ export async function saveAlertPrefsForEmail(
       prefs.includeDoubles,
       normalizeReminderHours(prefs.reminderHours),
       prefs.emailOn,
+      prefs.newTournamentPush ?? null,
     ]
   );
   return { created: result.rows[0].created, unsubscribeToken: result.rows[0].unsubscribe_token };

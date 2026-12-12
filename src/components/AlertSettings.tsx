@@ -30,6 +30,7 @@ export type AlertPrefs = {
   includeDoubles: boolean;
   reminderHours: number[];
   emailOn: boolean;
+  newTournamentPush: boolean;
 };
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -38,6 +39,7 @@ const DEFAULT_PREFS: DevicePrefs = {
   categories: CATEGORY_OPTIONS.filter((c) => c.defaultOn).map((c) => c.key),
   includeDoubles: false,
   reminderHours: REMINDER_OPTIONS.filter((r) => r.defaultOn).map((r) => r.hours),
+  newTournamentPush: false,
 };
 
 const toggleIn = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
@@ -85,7 +87,18 @@ function invalid(prefs: DevicePrefs): string | null {
 }
 
 // Tours, doubles and timing. `off` greys the whole block and locks it.
-function PrefFields({ prefs, onChange, off }: { prefs: DevicePrefs; onChange: (next: DevicePrefs) => void; off: boolean }) {
+function PrefFields({
+  prefs,
+  onChange,
+  off,
+  pushOff = off,
+}: {
+  prefs: DevicePrefs;
+  onChange: (next: DevicePrefs) => void;
+  off: boolean;
+  /** The new-tournament option is push only: locked while push is off, even if email is on. */
+  pushOff?: boolean;
+}) {
   return (
     <div className={`alerts-settings__body${off ? ' alerts-settings__body--off' : ''}`} aria-disabled={off || undefined}>
       <fieldset className="alerts-group" disabled={off} style={{ border: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -123,6 +136,20 @@ function PrefFields({ prefs, onChange, off }: { prefs: DevicePrefs; onChange: (n
             />
           ))}
         </div>
+      </fieldset>
+
+      <fieldset className="alerts-group" disabled={pushOff} style={{ border: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <legend style={{ padding: 0, fontSize: 13, color: 'var(--text-muted)', marginBottom: 6 }}>Schedule updates</legend>
+        <Switch
+          label="New ATP & Challenger tournaments added to the schedule"
+          checked={prefs.newTournamentPush}
+          onChange={() => onChange({ ...prefs, newTournamentPush: !prefs.newTournamentPush })}
+          disabled={pushOff}
+        />
+        <p className="alerts-settings__hint">
+          Push only, for the tours you picked above. Challengers usually arrive in a batch every month or two, so you get one
+          notification per batch.
+        </p>
       </fieldset>
     </div>
   );
@@ -226,7 +253,12 @@ export default function AlertSettings({ email, initial }: { email: string; initi
         native && push.on && <TestButton />
       )}
 
-      <PrefFields prefs={prefs} onChange={(next) => update({ ...next, emailOn: prefs.emailOn })} off={off} />
+      <PrefFields
+        prefs={prefs}
+        onChange={(next) => update({ ...next, emailOn: prefs.emailOn })}
+        off={off}
+        pushOff={!(native && push.on)}
+      />
       <SaveStatus error={save.error} state={save.state} />
     </div>
   );
@@ -295,7 +327,13 @@ export function PhoneAlertSettings() {
   );
 }
 
-type AccountPrefsReply = { exists: boolean; categories: string[]; includeDoubles: boolean; reminderHours: number[] };
+type AccountPrefsReply = {
+  exists: boolean;
+  categories: string[];
+  includeDoubles: boolean;
+  reminderHours: number[];
+  newTournamentPush: boolean;
+};
 
 // Optional: adding an email signs in with a one-time code (the same account as
 // Saved), turns email alerts on, and brings this phone's push along.
@@ -336,6 +374,7 @@ function EmailSignIn({ pushOn, prefs }: { pushOn: boolean; prefs: DevicePrefs })
       categories: base.categories,
       includeDoubles: base.includeDoubles,
       reminderHours: base.reminderHours,
+      newTournamentPush: base.newTournamentPush,
       emailOn: true,
     });
     window.location.reload();

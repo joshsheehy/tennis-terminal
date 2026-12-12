@@ -39,6 +39,8 @@ export function ensurePushTables(): Promise<void> {
     );
     await pool.query(`alter table push_devices add column if not exists include_doubles boolean not null default false;`);
     await pool.query(`alter table push_devices add column if not exists reminder_hours integer[] not null default array[24];`);
+    // Push when new ATP / Challenger tournaments are added (sql/026).
+    await pool.query(`alter table push_devices add column if not exists new_tournament_push boolean not null default false;`);
     // Standalone devices have no alert_subscribers row, so they dedupe here
     // instead of in alert_sends.
     await pool.query(`
@@ -61,21 +63,32 @@ export function isApnsToken(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{64,200}$/i.test(value);
 }
 
-export type DevicePrefs = { categories: Category[]; includeDoubles: boolean; reminderHours: number[] };
+export type DevicePrefs = {
+  categories: Category[];
+  includeDoubles: boolean;
+  reminderHours: number[];
+  newTournamentPush: boolean;
+};
 
-type DevicePrefsRow = { categories: Category[]; include_doubles: boolean; reminder_hours: number[] };
+type DevicePrefsRow = {
+  categories: Category[];
+  include_doubles: boolean;
+  reminder_hours: number[];
+  new_tournament_push: boolean;
+};
 
 const toPrefs = (row: DevicePrefsRow): DevicePrefs => ({
   categories: row.categories,
   includeDoubles: row.include_doubles,
   reminderHours: row.reminder_hours,
+  newTournamentPush: row.new_tournament_push,
 });
 
 // The phone's own preferences, and whether it currently belongs to an account.
 export async function getDevice(token: string): Promise<{ userId: string | null; prefs: DevicePrefs } | null> {
   await ensurePushTables();
   const result = await pool.query<DevicePrefsRow & { user_id: string | null }>(
-    `select user_id, categories, include_doubles, reminder_hours from push_devices where token = $1`,
+    `select user_id, categories, include_doubles, reminder_hours, new_tournament_push from push_devices where token = $1`,
     [token.toLowerCase()]
   );
   const row = result.rows[0];
@@ -121,9 +134,10 @@ export async function registerStandaloneDevice(token: string): Promise<DevicePre
        set categories = coalesce(${fromAccount('categories')}, push_devices.categories),
            include_doubles = coalesce(${fromAccount('include_doubles')}, push_devices.include_doubles),
            reminder_hours = coalesce(${fromAccount('reminder_hours')}, push_devices.reminder_hours),
+           new_tournament_push = coalesce(${fromAccount('new_tournament_push')}, push_devices.new_tournament_push),
            user_id = null,
            last_seen_at = now()
-     returning categories, include_doubles, reminder_hours`,
+     returning categories, include_doubles, reminder_hours, new_tournament_push`,
     [token.toLowerCase()]
   );
   return toPrefs(result.rows[0]);
@@ -131,13 +145,20 @@ export async function registerStandaloneDevice(token: string): Promise<DevicePre
 
 // Only a standalone phone's own preferences; false when the phone has no row
 // or belongs to an account (whose preferences live on alert_subscribers).
-export async function saveStandaloneDevicePrefs(token: string, prefs: DevicePrefs): Promise<boolean> {
+// `newTournamentPush` left undefined keeps what is stored (an older client
+// that doesn't know the option must not switch it off).
+export async function saveStandaloneDevicePrefs(
+  token: string,
+  prefs: Omit<DevicePrefs, 'newTournamentPush'> & { newTournamentPush?: boolean }
+): Promise<boolean> {
   await ensurePushTables();
   const result = await pool.query(
     `update push_devices
-        set categories = $2, include_doubles = $3, reminder_hours = $4, last_seen_at = now()
+        set categories = $2, include_doubles = $3, reminder_hours = $4,
+            new_tournament_push = coalesce($5::boolean, new_tournament_push),
+            last_seen_at = now()
       where token = $1 and user_id is null`,
-    [token.toLowerCase(), prefs.categories, prefs.includeDoubles, prefs.reminderHours]
+    [token.toLowerCase(), prefs.categories, prefs.includeDoubles, prefs.reminderHours, prefs.newTournamentPush ?? null]
   );
   return (result.rowCount ?? 0) > 0;
 }
@@ -171,6 +192,7 @@ export async function deleteDeviceToken(token: string): Promise<void> {
 }
 
 export type PushTarget = Pick<Subscriber, 'id' | 'email' | 'categories' | 'include_doubles' | 'reminder_hours'> & {
+  new_tournament_push: boolean;
   devices: PushDevice[];
 };
 
@@ -179,7 +201,7 @@ export type PushTarget = Pick<Subscriber, 'id' | 'email' | 'categories' | 'inclu
 export async function listPushTargets(): Promise<PushTarget[]> {
   await Promise.all([ensurePushTables(), ensureSubscriberTables()]);
   const result = await pool.query<PushTarget>(
-    `select s.id, s.email, s.categories, s.include_doubles, s.reminder_hours,
+    `select s.id, s.email, s.categories, s.include_doubles, s.reminder_hours, s.new_tournament_push,
             json_agg(json_build_object('token', d.token, 'env', d.env)) as devices
        from alert_subscribers s
        join users u on u.email = s.email
@@ -196,7 +218,7 @@ export type StandalonePushTarget = DevicePrefsRow & PushDevice & { id: string };
 export async function listStandalonePushTargets(): Promise<StandalonePushTarget[]> {
   await ensurePushTables();
   const result = await pool.query<StandalonePushTarget>(
-    `select id, token, env, categories, include_doubles, reminder_hours
+    `select id, token, env, categories, include_doubles, reminder_hours, new_tournament_push
        from push_devices where user_id is null order by created_at asc`
   );
   return result.rows;

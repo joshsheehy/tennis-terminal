@@ -92,6 +92,7 @@ export default async function AlertsPage() {
               includeDoubles: appPrefs.includeDoubles,
               reminderHours: appPrefs.reminderHours,
               emailOn: appPrefs.emailOn,
+              newTournamentPush: appPrefs.newTournamentPush,
             }}
           />
         </section>

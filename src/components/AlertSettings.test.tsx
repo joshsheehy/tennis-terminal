@@ -37,7 +37,8 @@ function mockApi(replies: Record<string, unknown> = {}) {
 }
 
 const tourSwitch = (name: RegExp) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
-const PHONE_PREFS = { categories: ['atp', 'itf'], includeDoubles: true, reminderHours: [12] };
+const PHONE_PREFS = { categories: ['atp', 'itf'], includeDoubles: true, reminderHours: [12], newTournamentPush: false };
+const NEW_TOURNAMENTS = /New ATP & Challenger tournaments added/;
 
 beforeEach(() => {
   push.native = true;
@@ -86,6 +87,18 @@ describe('PhoneAlertSettings (signed out, in the app)', () => {
     expect(await screen.findByText('Saved')).toBeTruthy();
   });
 
+  it('saves the new-tournament option on the phone, and it starts off', async () => {
+    mockApi();
+    push.token = 'a'.repeat(64);
+    push.load.mockResolvedValue({ on: true, prefs: PHONE_PREFS });
+    render(<PhoneAlertSettings />);
+    await waitFor(() => expect(tourSwitch(NEW_TOURNAMENTS).disabled).toBe(false));
+    expect(tourSwitch(NEW_TOURNAMENTS).checked).toBe(false);
+    fireEvent.click(tourSwitch(NEW_TOURNAMENTS));
+    await waitFor(() => expect(push.save).toHaveBeenCalledOnce());
+    expect(push.save).toHaveBeenCalledWith({ ...PHONE_PREFS, newTournamentPush: true });
+  });
+
   it('turning push off locks the choices again', async () => {
     mockApi();
     push.token = 'a'.repeat(64);
@@ -131,7 +144,13 @@ describe('PhoneAlertSettings (signed out, in the app)', () => {
 });
 
 describe('AlertSettings (signed in, in the app)', () => {
-  const INITIAL = { categories: ['grandslam', 'atp', 'challenger'], includeDoubles: false, reminderHours: [24], emailOn: false };
+  const INITIAL = {
+    categories: ['grandslam', 'atp', 'challenger'],
+    includeDoubles: false,
+    reminderHours: [24],
+    emailOn: false,
+    newTournamentPush: false,
+  };
 
   it('is locked while neither push nor email is on, and unlocks with email', async () => {
     const calls = mockApi();
@@ -143,6 +162,23 @@ describe('AlertSettings (signed in, in the app)', () => {
     expect(tourSwitch(/Grand Slam/).disabled).toBe(false);
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toEqual({ url: '/api/alerts/prefs', method: 'PUT', body: { ...INITIAL, emailOn: true } });
+  });
+
+  it('keeps the push-only new-tournament option locked while only email is on', async () => {
+    mockApi();
+    render(<AlertSettings email="a@x.co" initial={{ ...INITIAL, emailOn: true }} />);
+    await waitFor(() => expect(tourSwitch(/Grand Slam/).disabled).toBe(false));
+    expect(tourSwitch(NEW_TOURNAMENTS).disabled).toBe(true);
+  });
+
+  it('unlocks the new-tournament option once this phone has push on', async () => {
+    const calls = mockApi();
+    push.token = 'c'.repeat(64);
+    render(<AlertSettings email="a@x.co" initial={INITIAL} />);
+    await waitFor(() => expect(tourSwitch(NEW_TOURNAMENTS).disabled).toBe(false));
+    fireEvent.click(tourSwitch(NEW_TOURNAMENTS));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual({ url: '/api/alerts/prefs', method: 'PUT', body: { ...INITIAL, newTournamentPush: true } });
   });
 
   it('is unlocked when this phone already has push on', async () => {

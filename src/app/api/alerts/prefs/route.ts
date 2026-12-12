@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 // Public endpoint (allow-listed in src/middleware.ts), signed-in only: the
 // app's Alerts settings for the account's email. One set of preferences
 // drives both channels; `emailOn` switches only the email.
-//   GET  -> { categories, includeDoubles, reminderHours, emailOn }
+//   GET  -> { categories, includeDoubles, reminderHours, emailOn, newTournamentPush }
 //   PUT  <- same shape
 export async function GET(request: NextRequest) {
   const user = await currentUser(request);
@@ -24,7 +24,13 @@ export async function PUT(request: NextRequest) {
   const user = await currentUser(request);
   if (!user) return unauthorized();
 
-  let body: { categories?: unknown; includeDoubles?: unknown; reminderHours?: unknown; emailOn?: unknown };
+  let body: {
+    categories?: unknown;
+    includeDoubles?: unknown;
+    reminderHours?: unknown;
+    emailOn?: unknown;
+    newTournamentPush?: unknown;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -36,7 +42,11 @@ export async function PUT(request: NextRequest) {
     includeDoubles: body.includeDoubles === true,
     reminderHours: normalizeReminderHours(body.reminderHours),
     emailOn: body.emailOn === true,
+    // Absent (an older client) keeps what is stored instead of switching it off.
+    newTournamentPush: typeof body.newTournamentPush === 'boolean' ? body.newTournamentPush : undefined,
   };
   await saveAlertPrefsForEmail(user.email, prefs);
-  return NextResponse.json({ ok: true, ...prefs, exists: true }, { headers: NO_STORE });
+  // Echo the stored value, not the request's, so the screen shows the truth.
+  const saved = await getAlertPrefsForEmail(user.email);
+  return NextResponse.json({ ok: true, ...prefs, newTournamentPush: saved.newTournamentPush, exists: true }, { headers: NO_STORE });
 }

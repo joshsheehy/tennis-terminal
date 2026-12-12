@@ -10,12 +10,18 @@ export const dynamic = 'force-dynamic';
 // Public endpoint (allow-listed in src/middleware.ts): the Alerts settings of
 // a phone that has push on without an account. The token is the proof.
 // Signed-in phones use /api/alerts/prefs instead.
-//   PUT <- { token, categories, includeDoubles, reminderHours }
+//   PUT <- { token, categories, includeDoubles, reminderHours, newTournamentPush? }
 export async function PUT(request: NextRequest) {
   const blocked = rejectUnsafeWrite(request);
   if (blocked) return blocked;
 
-  let body: { token?: unknown; categories?: unknown; includeDoubles?: unknown; reminderHours?: unknown };
+  let body: {
+    token?: unknown;
+    categories?: unknown;
+    includeDoubles?: unknown;
+    reminderHours?: unknown;
+    newTournamentPush?: unknown;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -28,6 +34,8 @@ export async function PUT(request: NextRequest) {
     categories: parseSelection(body.categories).categories,
     includeDoubles: body.includeDoubles === true,
     reminderHours: normalizeReminderHours(body.reminderHours),
+    // Absent (an older app build) keeps what is stored instead of switching it off.
+    newTournamentPush: typeof body.newTournamentPush === 'boolean' ? body.newTournamentPush : undefined,
   };
   if (!(await saveStandaloneDevicePrefs(body.token, prefs))) {
     return NextResponse.json(

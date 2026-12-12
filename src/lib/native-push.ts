@@ -68,13 +68,29 @@ async function obtainToken(promptIfNeeded: boolean): Promise<string | null> {
 
 // What a phone with push on and no account gets alerts about (the account
 // version lives on its alert preferences instead).
-export type DevicePrefs = { categories: string[]; includeDoubles: boolean; reminderHours: number[] };
+export type DevicePrefs = {
+  categories: string[];
+  includeDoubles: boolean;
+  reminderHours: number[];
+  newTournamentPush: boolean;
+};
 
-type RegisterReply = { standalone?: boolean; categories?: string[]; includeDoubles?: boolean; reminderHours?: number[] };
+type RegisterReply = {
+  standalone?: boolean;
+  categories?: string[];
+  includeDoubles?: boolean;
+  reminderHours?: number[];
+  newTournamentPush?: boolean;
+};
 
 function standalonePrefs(reply: RegisterReply): DevicePrefs | null {
   if (!reply.standalone || !reply.categories || !reply.reminderHours) return null;
-  return { categories: reply.categories, includeDoubles: reply.includeDoubles === true, reminderHours: reply.reminderHours };
+  return {
+    categories: reply.categories,
+    includeDoubles: reply.includeDoubles === true,
+    reminderHours: reply.reminderHours,
+    newTournamentPush: reply.newTournamentPush === true,
+  };
 }
 
 export type EnableResult =
