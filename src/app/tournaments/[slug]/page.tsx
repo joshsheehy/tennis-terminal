@@ -7,7 +7,7 @@ import SaveButton from '@/components/SaveButton';
 import { getTournamentDetailRowsBySlug, getItfPriorYearCutEditions } from '@/lib/db';
 import { CutoffSnapshot } from '@/lib/types';
 import { ALL_EDITIONS } from '@/lib/tournament-data';
-import { CURRENT_SEASON, EARLIEST_SEASON, isAvailableSeason } from '@/lib/seasons';
+import { CURRENT_SEASON, EARLIEST_SEASON, LATEST_SEASON, isAvailableSeason } from '@/lib/seasons';
 import { backLinkFor } from '@/lib/back-link';
 import { resolveTournamentPtlCode } from '@/lib/tournament-links';
 import { SITE_NAME, SITE_URL } from '@/lib/brand';
@@ -447,7 +447,7 @@ export async function generateMetadata({
   try {
     // Newest edition regardless of the viewed year — a ?year=2022 link to a
     // tournament that only has later data should still resolve metadata.
-    const rows = await getCachedDetail(slug, 1, CURRENT_SEASON);
+    const rows = await getCachedDetail(slug, 1, LATEST_SEASON);
     if (rows.length === 0) return { title: 'Tournament not found' };
 
     const e = rows[0].edition;
@@ -486,13 +486,17 @@ export default async function TournamentDetailPage({
   // calendar the visitor arrived from — landing on Indian Wells via the 2022
   // schedule should still show 2023-2026 cuts. The viewed year only anchors
   // the hero and highlights its card below.
-  const editionLimit = CURRENT_SEASON - EARLIEST_SEASON + 1;
-  const rows = await getCachedDetail(slug, editionLimit, CURRENT_SEASON);
+  const editionLimit = LATEST_SEASON - EARLIEST_SEASON + 1;
+  const rows = await getCachedDetail(slug, editionLimit, LATEST_SEASON);
 
   if (rows.length === 0) notFound();
 
   const viewedRow = rows.find((r) => r.edition.year === year) ?? rows[0];
   const current = viewedRow.edition;
+  // The edition actually shown. It differs from the requested year when this
+  // tournament has no edition for it (e.g. a link with no ?year= to an event
+  // that so far exists only next season).
+  const shownYear = current.year;
 
   // A code belongs to the tournament, not to one year: Prague is 600 every season. Events the catalogue does
   // not list still carry it in the links saved on their other editions and cuts, so a draw that has lost its
@@ -557,7 +561,7 @@ export default async function TournamentDetailPage({
     points: trendPoints(trendMeta[key].event, trendMeta[key].draw),
   }));
   const hasTrend = cutTrend.some((s) => s.points.length >= 2);
-  const backLink = backLinkFor(fromParam, year);
+  const backLink = backLinkFor(fromParam, shownYear);
 
   return (
     <main className="page">
@@ -577,7 +581,7 @@ export default async function TournamentDetailPage({
         )}
         <div className="meta-grid">
           {[
-            ['Viewing year', year],
+            ['Viewing year', shownYear],
             ['Week', current.week ?? 'NA'],
             ['Level', current.level],
             ['Start', formatDate(current.start_date)],
@@ -598,14 +602,14 @@ export default async function TournamentDetailPage({
           <div
             key={row.edition.edition_id}
             id={`y-${row.edition.year}`}
-            className={`edition-card${row.edition.year === year ? ' edition-card--viewing' : ''}`}
+            className={`edition-card${row.edition.year === shownYear ? ' edition-card--viewing' : ''}`}
             style={{ scrollMarginTop: 'calc(var(--nav-h) + 12px)' }}
           >
             <div className="edition-card__head">
               <div>
                 <h3 className="edition-card__year">
                   {row.edition.year}
-                  {row.edition.year === year && rows.length > 1 && (
+                  {row.edition.year === shownYear && rows.length > 1 && (
                     <span className="tag-soft tag-soft--brand" style={{ marginLeft: 8, verticalAlign: 'middle' }}>
                       Viewing
                     </span>
