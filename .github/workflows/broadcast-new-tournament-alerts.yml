@@ -13,6 +13,10 @@ name: Announce new-tournament alerts (one-time push)
 on:
   workflow_dispatch:
     inputs:
+      channel:
+        description: 'push (default) or email (accounts with no phone who are still subscribed to email)'
+        required: false
+        default: 'push'
       send:
         description: 'true = actually send the notification (default: dry run, counts only)'
         required: false
@@ -28,9 +32,10 @@ jobs:
           APP_URL: ${{ secrets.APP_URL }}
           ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
           SEND: ${{ inputs.send }}
+          CHANNEL: ${{ inputs.channel }}
         run: |
           set -euo pipefail
           base="${APP_URL%/}"; [[ "$base" == http* ]] || base="https://$base"
-          q=""; [ "$SEND" = "true" ] && q="?send=1"
+          q="?channel=$CHANNEL"; [ "$SEND" = "true" ] && q="$q&send=1"
           curl --fail-with-body -sS --max-time 280 -X POST -H "X-Admin-Secret: $ADMIN_SECRET" \
             "$base/api/broadcast-new-tournament-alerts$q" | jq .

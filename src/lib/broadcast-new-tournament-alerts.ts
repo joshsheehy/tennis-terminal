@@ -5,11 +5,15 @@ import {
   deleteDeviceToken,
   listPushTargets,
   listStandalonePushTargets,
+  ensurePushTables,
   releaseDeviceSend,
   rememberDeviceEnv,
   type PushDevice,
 } from './push-devices';
-import { claimSend, releaseSend } from './subscribers';
+import { SITE_URL } from './brand';
+import { managePrefsUrl, unsubscribeUrl } from './alert-email';
+import { emailConfigured, listUnsubscribeHeaders, sendEmail } from './email';
+import { claimSend, ensureSubscriberTables, releaseSend } from './subscribers';
 
 // One-time announcement for the "new ATP & Challenger tournaments added"
 // option: everyone who has push on gets it switched on (they can turn it off
@@ -175,6 +179,105 @@ export async function broadcastNewTournamentAlerts(opts: { send: boolean }): Pro
     }
   } finally {
     client.close();
+  }
+  return report;
+}
+
+// ---------------------------------------------------------------------------
+// The same news by email, for accounts with no phone registered (nothing to
+// push to). Only people still subscribed to email alerts: someone who
+// unsubscribed is never written to. Claimed per person under EMAIL_KEY, so a
+// re-run never emails anyone twice.
+
+export const EMAIL_KEY = 'email:feature:new-tournament-alerts:v1';
+
+export function broadcastEmail(origin: string, token: string): { subject: string; html: string; text: string } {
+  const calendar = `${origin}/cuts?year=2027`;
+  const subject = 'New Challengers added for 2027 on TennisCuts';
+  const html = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${subject}</title></head>
+<body style="margin:0;background:#f6f7f8;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#111">
+  <div style="max-width:640px;margin:0 auto;padding:24px 16px">
+    <div style="margin:0 0 16px;font-size:20px;font-weight:700;color:#111">Tennis<span style="color:#3CB043">Cuts</span></div>
+    <h1 style="font-size:18px;margin:0 0 8px">New Challengers added for 2027</h1>
+    <p style="color:#333;font-size:14px;margin:0 0 16px;line-height:1.5">
+      Challengers for <strong>February&ndash;April 2027</strong> are now on TennisCuts.
+    </p>
+    <div style="margin:0 0 20px">
+      <a href="${calendar}" style="display:inline-block;padding:9px 16px;border:1px solid #3CB043;border-radius:6px;color:#3CB043;text-decoration:none;font-size:14px;font-weight:600">See the 2027 calendar</a>
+    </div>
+    <p style="color:#555;font-size:13px;margin:0 0 20px;line-height:1.5">
+      Want a heads-up the moment new ATP or Challenger tournaments are added? In the TennisCuts iPhone app,
+      turn on notifications under Alerts. New-tournament alerts are already on for your account.
+    </p>
+    <p style="color:#999;font-size:12px;margin:0;line-height:1.5">
+      You're receiving this because you subscribed to TennisCuts alerts.
+      <a href="${managePrefsUrl(origin, token)}" style="color:#999">Edit preferences</a> &middot;
+      <a href="${unsubscribeUrl(origin, token)}" style="color:#999">Unsubscribe</a>
+    </p>
+  </div>
+</body>
+</html>`;
+  const text =
+    `New Challengers added for 2027\n\n` +
+    `Challengers for February-April 2027 are now on TennisCuts.\n${calendar}\n\n` +
+    `Want a heads-up the moment new ATP or Challenger tournaments are added? In the TennisCuts iPhone app, ` +
+    `turn on notifications under Alerts. New-tournament alerts are already on for your account.\n\n` +
+    `Edit preferences: ${managePrefsUrl(origin, token)}\nUnsubscribe: ${unsubscribeUrl(origin, token)}\n\nTennisCuts`;
+  return { subject, html, text };
+}
+
+export type EmailBroadcastReport = {
+  skipped?: string;
+  dryRun: boolean;
+  /** Accounts with no phone registered. */
+  noPhone: number;
+  /** Of those, still subscribed to email and not yet emailed: they get it. */
+  eligible: number;
+  /** The rest: unsubscribed from email, or already emailed. Never written to. */
+  notEmailed: number;
+  sent: number;
+  failed: Array<{ error: string }>;
+};
+
+export async function broadcastEmailToNoPhoneAccounts(opts: { send: boolean }): Promise<EmailBroadcastReport> {
+  await Promise.all([ensureSubscriberTables(), ensurePushTables()]);
+  const noPhone = `not exists (select 1 from users u join push_devices d on d.user_id = u.id where u.email = s.email)`;
+  const total = await pool.query(`select count(*)::int as n from alert_subscribers s where ${noPhone}`);
+  const rows = await pool.query<{ id: string; email: string; unsubscribe_token: string }>(
+    `select s.id, s.email, s.unsubscribe_token from alert_subscribers s
+      where s.active and ${noPhone}
+        and not exists (select 1 from alert_sends a where a.subscriber_id = s.id and a.alert_key = $1)
+      order by s.created_at`,
+    [EMAIL_KEY]
+  );
+  const report: EmailBroadcastReport = {
+    dryRun: !opts.send,
+    noPhone: total.rows[0].n,
+    eligible: rows.rows.length,
+    notEmailed: total.rows[0].n - rows.rows.length,
+    sent: 0,
+    failed: [],
+  };
+  if (!opts.send) return report;
+  if (!emailConfigured()) return { ...report, skipped: 'RESEND_API_KEY is not set' };
+
+  for (const person of rows.rows) {
+    if (!(await claimSend(person.id, EMAIL_KEY))) continue;
+    const { subject, html, text } = broadcastEmail(SITE_URL, person.unsubscribe_token);
+    const result = await sendEmail({
+      to: person.email,
+      subject,
+      html,
+      text,
+      headers: listUnsubscribeHeaders(unsubscribeUrl(SITE_URL, person.unsubscribe_token)),
+    });
+    if (result.ok) report.sent += 1;
+    else {
+      await releaseSend(person.id, EMAIL_KEY);
+      report.failed.push({ error: result.error ?? 'send failed' });
+    }
   }
   return report;
 }
