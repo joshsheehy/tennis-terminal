@@ -45,6 +45,13 @@ on:
     # daily passes. GitHub starts scheduled runs late (3-5h on this repo), so
     # more triggers is what actually shortens the wait.
     - cron: '40 */3 * * 5,6,0,1'
+    # Peak draw window: Saturday 08:00 UTC through Sunday 08:00 UTC, when the
+    # Monday Challenger draws are made and posted (Asia first, Americas last).
+    # Every 30 minutes. Runs that pile up behind a running one collapse to a
+    # single queued run via the concurrency group, so extra triggers cost
+    # nothing and only shorten the wait.
+    - cron: '5,35 8-23 * * 6'
+    - cron: '5,35 0-8 * * 0'
 
 # Never two at once: overlapping runs would split protennislive.com's small
 # per-address request allowance and both get refused.
