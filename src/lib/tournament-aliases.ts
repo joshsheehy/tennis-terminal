@@ -135,6 +135,41 @@ export const TOURNAMENT_ALIASES: TournamentAlias[] = [
       'as a separate tournament with no history. Merged by hand on 2026-12-12 so it keeps the cuts; ' +
       '"Pune 2" is a new event and stays separate.',
   },
+  // Five more events the 2027 official calendar named differently from the
+  // tournament that already carries their history (no shared code, so the
+  // calendar sync created a second, history-less tournament for each). Each
+  // sits within one week of its 2026 edition. Merged by hand on 2026-12-12.
+  {
+    aliasSlug: 'bucaramanga',
+    canonicalSlug: 'bucaramanga-floridablanca-bucaramanga',
+    reason: 'Bucaramanga Challenger 50: 22 March 2027, the same week as 23 March 2026.',
+  },
+  {
+    aliasSlug: 'cherbourg-en-corentin',
+    canonicalSlug: 'cherbourg-en-cotentin-cherbourg-en-cotentin',
+    reason:
+      'Cherbourg-en-Cotentin Challenger 75: the 2027 calendar misspells it "Corentin". 8 March 2027, ' +
+      'the same week as 9 March 2026.',
+  },
+  {
+    aliasSlug: 'santiago',
+    canonicalSlug: 'santiago-challenger-santiago',
+    reason: 'Santiago Challenger 75 (clay): 8 March 2027, the same week as 9 March 2026.',
+  },
+  {
+    aliasSlug: 'madrid',
+    canonicalSlug: 'madrid-challenger-madrid',
+    reason:
+      'Madrid Challenger (clay): 29 March 2027 as a Challenger 50, one week before 6 April 2026 (Challenger 75). ' +
+      'Not the Mutua Madrid Open (mutua-madrid-open-madrid).',
+  },
+  {
+    aliasSlug: 'santa-cruz-de-la-sierra-1',
+    canonicalSlug: 'santa-cruz-de-la-sierra-santa-cruz-de-la-sierra',
+    reason:
+      'Santa Cruz de la Sierra Challenger 75 (clay): "Santa Cruz de la Sierra 1" on 5 April 2027, one week ' +
+      'before 13 April 2026. The second event of the year is santa-cruz-de-la-sierra-2 and stays separate.',
+  },
   {
     aliasSlug: 'bogota',
     canonicalSlug: 'bogota-los-lagartos',
