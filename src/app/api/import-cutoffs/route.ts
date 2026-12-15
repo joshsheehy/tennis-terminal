@@ -2,7 +2,7 @@ import { isAvailableSeason, AVAILABLE_SEASONS } from '@/lib/seasons';
 import { revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import { pool, ensureByesColumn, editionLevel } from '@/lib/db';
-import { fetchAndParseOfficialPdfCutoff, isUpstreamRefused } from '@/lib/cutoff-pdf-parser';
+import { fetchAndParseOfficialPdfCutoff, isRealDrawSheet, isUpstreamRefused } from '@/lib/cutoff-pdf-parser';
 import { ALL_EDITIONS } from '@/lib/tournament-data';
 import { PTL_CODE_OVERRIDES } from '@/lib/ptl-code-overrides';
 import { ANOMALY_TAG, checkRankAnomaly } from '@/lib/cutoff-anomaly';
@@ -608,16 +608,17 @@ export async function GET(request: NextRequest) {
             attempt.last_direct_acceptance_rank !== null ||
             attempt.challenger_doubles_advanced_cut_rank !== null ||
             attempt.challenger_doubles_onsite_cut_rank !== null;
-          const hasAltLl =
-            attempt.alternate_entries_count > 0 || attempt.lucky_loser_count > 0;
-          // A PDF with no rank AND no alternates section is almost certainly
-          // the wrong file (results sheet served at an entry-list URL, blank
-          // template, etc.) — keep trying. Otherwise we accept the parse:
+          // A PDF with no rank, no alternates section and no open places in
+          // its draw is almost certainly the wrong file (results sheet served
+          // at an entry-list URL, blank template, etc.) — keep trying.
+          // Otherwise we accept the parse:
           //   - rank present → standard upsert downstream
           //   - rank absent but alternates parsed → refresh ALT/LL while the
           //     existing manual cut stays preserved by the conditional
           //     conflict clause
-          if (!hasRank && !hasAltLl) continue;
+          //   - rank absent, draw not full (open places) → stored as "not
+          //     full", so the draw doesn't read as a missing cut
+          if (!isRealDrawSheet(attempt, target.draw_type)) continue;
           parsed = attempt;
           importedPdfUrl = pdfUrl;
           if (hasRank) break;

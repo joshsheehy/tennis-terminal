@@ -537,6 +537,38 @@ export function countDrawByes(lines: string[], footerIndex: number): number | nu
   return count > 0 ? count : null;
 }
 
+/**
+ * Is this parse a real draw sheet worth recording, rather than the wrong file (a results sheet at an
+ * entry-list URL, a blank template)? It is when it has a cut, an alternates section, or open places in
+ * the draw itself. The last matters for a draw that was never full: its box prints no cut and no
+ * alternates (Blumenau doubles 2026: 16 places, 2 byes, everyone in), and it must be stored as "not
+ * full" rather than discarded and left looking like a missing cut. Open places only count where they
+ * mean an empty place: qualifying, or a Challenger sheet (ATP main draws seed byes by design).
+ */
+export function isRealDrawSheet(
+  parsed: Pick<
+    ParsedOfficialPdfCutoff,
+    | 'last_direct_acceptance_rank'
+    | 'challenger_doubles_advanced_cut_rank'
+    | 'challenger_doubles_onsite_cut_rank'
+    | 'alternate_entries_count'
+    | 'lucky_loser_count'
+    | 'byes_count'
+    | 'open_places'
+    | 'is_challenger_sheet'
+  >,
+  drawType: 'main' | 'qualifying'
+): boolean {
+  const hasRank =
+    parsed.last_direct_acceptance_rank !== null ||
+    parsed.challenger_doubles_advanced_cut_rank !== null ||
+    parsed.challenger_doubles_onsite_cut_rank !== null;
+  const hasAltLl = parsed.alternate_entries_count > 0 || parsed.lucky_loser_count > 0;
+  const hasByes = (parsed.byes_count ?? 0) > 0;
+  const hasOpenPlaces = (parsed.open_places ?? 0) > 0 && (drawType === 'qualifying' || parsed.is_challenger_sheet);
+  return hasRank || hasAltLl || hasByes || hasOpenPlaces;
+}
+
 export function parseOfficialPdfCutoffText(text: string): ParsedOfficialPdfCutoff {
   const lines = getUsefulLines(text);
   const lastDirectAcceptanceIndex = lines.findIndex((line) => /last direct acceptance/i.test(line));

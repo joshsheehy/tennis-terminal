@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { extractChallengerDoublesCuts, isSeededPlayerRow, isSeededTeamRow, layoutItemsToText, looksLikePlayerEntry, parseOfficialPdfCutoffText, countDrawByes } from './cutoff-pdf-parser';
+import { extractChallengerDoublesCuts, isSeededPlayerRow, isSeededTeamRow, layoutItemsToText, looksLikePlayerEntry, parseOfficialPdfCutoffText, countDrawByes, isRealDrawSheet } from './cutoff-pdf-parser';
 
 
 // pdf.js text item shape: transform[4]=x, transform[5]=y (y grows upward).
@@ -495,3 +495,34 @@ describe('open places across both text passes', () => {
   });
 });
 
+
+describe('isRealDrawSheet', () => {
+  const blank = {
+    last_direct_acceptance_rank: null,
+    challenger_doubles_advanced_cut_rank: null,
+    challenger_doubles_onsite_cut_rank: null,
+    alternate_entries_count: 0,
+    lucky_loser_count: 0,
+    byes_count: null,
+    open_places: null,
+    is_challenger_sheet: true,
+  };
+
+  it('rejects a sheet with nothing on it (wrong file)', () => {
+    expect(isRealDrawSheet(blank, 'main')).toBe(false);
+  });
+
+  it('accepts a cut, or an alternates section', () => {
+    expect(isRealDrawSheet({ ...blank, last_direct_acceptance_rank: 799 }, 'main')).toBe(true);
+    expect(isRealDrawSheet({ ...blank, alternate_entries_count: 3 }, 'qualifying')).toBe(true);
+  });
+
+  it('accepts a Challenger draw that was never full (Blumenau doubles 2026: 2 byes, no cut, no alternates)', () => {
+    expect(isRealDrawSheet({ ...blank, open_places: 2 }, 'main')).toBe(true);
+  });
+
+  it('does not read ATP main-draw byes as an unfilled draw', () => {
+    expect(isRealDrawSheet({ ...blank, open_places: 4, is_challenger_sheet: false }, 'main')).toBe(false);
+    expect(isRealDrawSheet({ ...blank, open_places: 4, is_challenger_sheet: false }, 'qualifying')).toBe(true);
+  });
+});
