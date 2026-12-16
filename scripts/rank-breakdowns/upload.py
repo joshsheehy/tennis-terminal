@@ -29,7 +29,7 @@ def main():
         body = open(path, 'rb').read()
         info = json.loads(body)
         endpoint = '/api/player-directory' if os.path.basename(path).startswith('dir-') else '/api/rank-breakdowns'
-        n = len(info.get('players') or info.get('items') or [])
+        n = len(info.get('players') or info.get('items') or info.get('carry') or [])
         print(f"{os.path.basename(path)}: {info.get('kind')} {info.get('listDate')} {n} rows", end=' ')
         if dry:
             print('(dry run)')

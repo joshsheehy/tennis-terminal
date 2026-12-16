@@ -5,11 +5,15 @@ import {
   buildPlayerIndex,
   combinedRank,
   expandEvent,
+  fillKnownIds,
   matchIds,
+  matchesKey,
   nameKey,
   parseBreakdownJson,
+  personKey,
   projectDrops,
   searchPlayers,
+  unchangedIds,
   type BreakdownEvent,
 } from './players';
 
@@ -125,5 +129,44 @@ describe('projectDrops', () => {
   it('does not refill a dropped Slam or Masters from the pile', () => {
     const rows = projectDrops([ev('gs', 500, '2027-01-18', true, 'GS'), ev('x', 100, '2027-06-01', false, '500')], '2026-12-15');
     expect(rows[0]).toMatchObject({ leavingPoints: 500, replacedBy: 0, net: -500 });
+  });
+});
+
+describe('the week a new list is out but its directory is not', () => {
+  const lastWeek: RankedPlayer[] = [[721, 'Sheehy', 'Joshua', 'USA'], [5, 'Medvedev', 'Daniil', '']];
+  const thisWeek: RankedPlayer[] = [[700, 'Sheehy', 'Joshua', 'USA'], [6, 'Medvedev', 'Daniil', ''], [900, 'New', 'Player', 'FRA']];
+  const known = new Map([[personKey('Sheehy', 'Joshua', 'USA'), 'S0NN'], [personKey('Medvedev', 'Daniil', ''), 'MM58']]);
+  it('keeps ids across moved ranks', () => {
+    expect(fillKnownIds(thisWeek, [null, null, null], known)).toEqual(['S0NN', 'MM58', null]);
+  });
+  it('gives no id to two people with one name and country, and never reuses one', () => {
+    const twins: RankedPlayer[] = [[1, 'Sheehy', 'Joshua', 'USA'], [2, 'Sheehy', 'Joshua', 'USA']];
+    expect(fillKnownIds(twins, [null, null], known)).toEqual([null, null]);
+    expect(fillKnownIds(lastWeek, [null, 'S0NN'], known)).toEqual([null, 'S0NN']);
+  });
+  it('finds a pick stored before ids were known', () => {
+    const entry = { key: 'S0NN', name: 'Joshua Sheehy', country: 'USA' };
+    expect(matchesKey(entry, 'S0NN')).toBe(true);
+    expect(matchesKey(entry, 'n:joshua sheehy|USA')).toBe(true);
+    expect(matchesKey(entry, 'n:joshua sheehy|GBR')).toBe(false);
+  });
+});
+
+describe('unchangedIds', () => {
+  const players: RankedPlayer[] = [[10, 'A', 'One', 'USA'], [20, 'B', 'Two', 'USA'], [30, 'C', 'Three', 'USA']];
+  //            total slam masters other played dropping nextBest
+  const before = [[100, 0, 0, 100, 10, 0, 0], [50, 0, 0, 50, 8, 0, 0], [30, 0, 0, 30, 5, 0, 0]];
+  const after = [[100, 0, 0, 100, 10, 25, 0], [50, 0, 0, 50, 9, 0, 0], [30, 0, 0, 30, 5, 0, 0]];
+  it('always fetches someone who had points dropping, even if every total came out the same', () => {
+    const dropped = [[100, 0, 0, 100, 10, 16, 0], before[1], before[2]];
+    const current = { players, stats: before, ids: ['A1', 'B2', 'C3'] };
+    expect(unchangedIds('singles', { players, stats: dropped }, current)).toEqual(['B2', 'C3']);
+    const pair = [[395, 29, 8, 0]];
+    expect(unchangedIds('doubles', { players: [players[0]], stats: pair }, { players: [players[0]], stats: [[395, 29, 0, 0]], ids: ['A1'] })).toEqual([]);
+  });
+  it('skips only players whose held results cannot have changed', () => {
+    const current = { players, stats: after, ids: ['A1', 'B2', null] };
+    expect(unchangedIds('singles', { players, stats: before }, current)).toEqual(['A1']);
+    expect(unchangedIds('singles', { players, stats: null }, current)).toEqual([]);
   });
 });

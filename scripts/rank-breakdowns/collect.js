@@ -5,16 +5,15 @@
 // ATP beyond the page's own requests; results go to a small receiver on 127.0.0.1:8765 (see receiver.py), and
 // upload.py sends them to TennisCuts afterwards.
 //
-//   python3 -I receiver.py <folder> <port> <token>   // on the Mac first
-//   window.__RB_CFG = { listDate: '2026-12-14', receiver: 'http://127.0.0.1:<port>', token: '<token>' };
-//   <paste this file>
-//   window.__rb                                     // progress: phase, done / total, errors
+// Normally started by `weekly.py start`, which serves this file (with its settings on top) from the receiver
+// and prints the one line to run in the tab. window.__rb shows progress: phase, done / total, carried, errors.
+// Players listed in cfg.skip kept the same numbers as last week: they are not fetched, only carried forward.
 //
 // Per player: /en/-/www/rank/breakdown/<id>/<sgl|dbl>/roll  (what the Rankings Breakdown page itself loads).
 (() => {
-  const cfg = Object.assign({ listDate: null, token: null, receiver: 'http://127.0.0.1:8791', workers: 3, pauseMs: 200, chunk: 250 }, window.__RB_CFG || {});
+  const cfg = Object.assign({ listDate: null, token: null, receiver: 'http://127.0.0.1:8791', workers: 3, pauseMs: 200, chunk: 250, skip: {} }, window.__RB_CFG || {});
   if (!/^\d{4}-\d{2}-\d{2}$/.test(cfg.listDate || '')) throw new Error('set window.__RB_CFG.listDate = "YYYY-MM-DD" first');
-  const st = (window.__rb = { phase: 'directory', done: 0, total: 0, sent: 0, errors: [], rankMismatch: 0, aborted: false, finished: false });
+  const st = (window.__rb = { phase: 'directory', done: 0, total: 0, carried: 0, sent: 0, errors: [], rankMismatch: 0, byKind: {}, aborted: false, finished: false });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const post = async (name, body) => {
     const r = await fetch(`${cfg.receiver}/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -72,13 +71,20 @@
       if (!hello || hello.receiver !== 'tenniscuts-rank-breakdowns' || !cfg.token || hello.token !== cfg.token) throw new Error('receiver on that port is not ours (token mismatch)');
       const dirs = { singles: await directory('singles'), doubles: await directory('doubles') };
       for (const kind of ['singles', 'doubles']) await post(`dir-${kind}`, { kind, listDate: cfg.listDate, players: dirs[kind] });
-      st.total = dirs.singles.length + dirs.doubles.length;
+      // cfg.limit is for testing: the directories above are complete, only the pull is cut short.
+      if (cfg.limit) for (const k of ['singles', 'doubles']) dirs[k] = dirs[k].slice(0, cfg.limit);
+      const skip = { singles: new Set(cfg.skip.singles || []), doubles: new Set(cfg.skip.doubles || []) };
+      st.total = ['singles', 'doubles'].reduce((n, k) => n + dirs[k].filter((p) => !skip[k].has(p.id)).length, 0);
       st.phase = 'breakdowns';
       for (const kind of ['singles', 'doubles']) {
         const t = kind === 'singles' ? 'sgl' : 'dbl';
-        const queue = dirs[kind].slice();
+        const queue = dirs[kind].filter((p) => !skip[kind].has(p.id));
+        const carry = dirs[kind].filter((p) => skip[kind].has(p.id)).map((p) => ({ id: p.id, rank: p.rank }));
+        if (carry.length) await post(`bd-${kind}-000`, { kind, listDate: cfg.listDate, carry });
+        st.carried += carry.length;
         const pending = [];
         let n = 0;
+        const tally = (st.byKind[kind] = { fetched: 0, mismatch: 0 });
         const flush = async (force) => {
           while (pending.length >= cfg.chunk || (force && pending.length)) {
             n += 1;
@@ -93,7 +99,11 @@
               const j = await breakdown(p.id, t);
               if (j === undefined) st.errors.push(`${p.id}/${t}: failed`);
               else if (j) {
-                if (typeof j.Rank === 'number' && j.Rank !== p.rank) st.rankMismatch += 1;
+                tally.fetched += 1;
+                if (typeof j.Rank === 'number' && j.Rank !== p.rank) {
+                  st.rankMismatch += 1;
+                  tally.mismatch += 1;
+                }
                 pending.push({ id: p.id, rank: typeof j.Rank === 'number' ? j.Rank : p.rank, points: typeof j.Points === 'number' ? j.Points : null, events: compact(j) });
               }
             } catch (e) {
@@ -109,6 +119,8 @@
         if (st.aborted) break;
       }
       st.phase = st.aborted ? 'aborted' : 'done';
+      // weekly.py finish reads this: breakdowns are ATP's current week, whatever week the directory was asked for.
+      if (!st.aborted) await post('status', st.byKind);
     } catch (e) {
       st.errors.push(String(e.message || e));
       st.phase = 'failed';

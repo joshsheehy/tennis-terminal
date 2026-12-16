@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { searchPlayers } from '@/lib/players';
+import { matchesKey, searchPlayers } from '@/lib/players';
 import { getPlayerIndex } from '@/lib/player-store';
 
 export const runtime = 'nodejs';
@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     // ?keys=a,b looks up people already picked (their rank moves every Monday); ?q= searches by name.
     const keys = (request.nextUrl.searchParams.get('keys') ?? '').split(',').map((k) => k.trim()).filter(Boolean).slice(0, 4);
     const results = keys.length
-      ? index.filter((p) => keys.includes(p.key))
+      ? index.filter((p) => keys.some((k) => matchesKey(p, k)))
       : searchPlayers(index, request.nextUrl.searchParams.get('q') ?? '');
     return NextResponse.json({ ok: true, listDate, results }, { headers: { 'cache-control': 'public, max-age=60' } });
   } catch (err) {
