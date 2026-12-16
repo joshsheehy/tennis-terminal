@@ -106,12 +106,14 @@ function DefendingCard({ data }: { data: ProfileData }) {
 type Side = {
   verdict: string;
   against_latest_cut: string;
-  main_draw_pct?: number | null;
-  qualifying_pct?: number | null;
-  entry_pct?: number | null;
+  main_draw_record?: Record5 | null;
+  main_or_qualifying_record?: Record5 | null;
+  entry_record?: Record5 | null;
   your_rank?: number | null;
   team_ranking?: number | null;
 };
+/** In how many of the last seasons on record this ranking would have got in, with each season's real cut. */
+type Record5 = { made: number; of: number; seasons: { year: number; cut: number; got_in: boolean }[] };
 type EntryRow = {
   week_of: string;
   name: string;
@@ -141,7 +143,7 @@ type Tone = 'good' | 'mid' | 'bad' | 'none';
 
 /**
  * The plain fact for an event whose real cut for ITS OWN season is already known: did this ranking make it?
- * (Upcoming events have no such cut yet, so they show the chance instead.)
+ * (Upcoming events have no such cut yet, so they show how many past seasons the ranking would have got in.)
  */
 function fact(text: string, eventYear: string, cuts: Record<string, Cuts> | undefined, side: 'singles' | 'doubles'): { label: string; tone: Tone; cut: number | null } | null {
   const year = /\((\d{4})\)/.exec(text)?.[1];
@@ -153,24 +155,13 @@ function fact(text: string, eventYear: string, cuts: Record<string, Cuts> | unde
   return { label: 'Missed', tone: 'bad', cut: c?.singles_qualifying ?? c?.singles_main ?? null };
 }
 
-/** "would have made main draw (2024)" -> "made main · 2024": the latest real cut on record, when it is not this season's. */
-function lastCut(text: string): string {
-  const year = /\((\d{4})\)/.exec(text)?.[1] ?? '';
-  if (text.startsWith('would have made main')) return `made main · ${year}`;
-  if (text.startsWith('would have made qual')) return `made quali · ${year}`;
-  if (text.startsWith('would have got in')) return `made it · ${year}`;
-  if (text.startsWith('would not')) return `missed · ${year}`;
-  return '';
+function Pill({ label, tone }: { label: string; tone: Tone }) {
+  return <span className={`${styles.pill} ${styles[tone]}`}>{label}</span>;
 }
 
-function Pill({ label, tone, pct }: { label: string; tone: Tone; pct?: number | null }) {
-  return (
-    <span className={`${styles.pill} ${styles[tone]}`}>
-      {label}
-      {pct != null && tone !== 'none' ? ` ${pct}%` : ''}
-    </span>
-  );
-}
+/** "2 of 5": seasons the ranking would have got in, out of the seasons on record. */
+const ofText = (r: Record5) => `${r.made} of ${r.of}`;
+const seasonsText = (r: Record5) => `last ${r.of} ${r.of === 1 ? 'season' : 'seasons'}`;
 
 function SideCell({ side, kind, eventYear, cuts }: { side: Side | null; kind: 'singles' | 'doubles'; eventYear: string; cuts: Record<string, Cuts> | undefined }) {
   if (!side) return <>—</>;
@@ -184,10 +175,21 @@ function SideCell({ side, kind, eventYear, cuts }: { side: Side | null; kind: 's
     );
   }
   const v = VERDICT[side.verdict] ?? { label: side.verdict, tone: 'none' as const };
+  if (kind === 'doubles') {
+    const r = side.entry_record;
+    return (
+      <>
+        <Pill label={r ? `In ${ofText(r)}` : v.label} tone={v.tone} />
+        <small>{r ? seasonsText(r) : ''}</small>
+      </>
+    );
+  }
+  const main = side.main_draw_record;
+  const either = side.main_or_qualifying_record;
   return (
     <>
-      <Pill label={v.label} tone={v.tone} pct={kind === 'singles' ? side.main_draw_pct : side.entry_pct} />
-      <small>{lastCut(side.against_latest_cut)}</small>
+      <Pill label={main ? `Main ${ofText(main)}` : either ? `Quali ${ofText(either)}` : v.label} tone={v.tone} />
+      <small>{main && either && either.made !== main.made ? `main or quali ${ofText(either)}` : main ? seasonsText(main) : ''}</small>
     </>
   );
 }
@@ -216,7 +218,6 @@ function EntriesCard({ data }: { data: EntryData }) {
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>{byDeadline ? 'Closes' : 'Week'}</th>
                 <th>Event</th>
                 <th>Singles</th>
                 <th>Doubles</th>
@@ -225,27 +226,22 @@ function EntriesCard({ data }: { data: EntryData }) {
             <tbody>
               {rows.map((e) => {
                 const dl = e.next_deadline;
-                const closes = dl ? (
-                  <small>
-                    {byDeadline ? '' : 'closes '}
-                    {shortDate(dl.date)} · <span className={dl.days_left <= 7 ? styles.urgent : ''}>{dl.days_left === 0 ? 'today' : `${dl.days_left}d`}</span>
-                  </small>
-                ) : null;
                 const year = e.week_of.slice(0, 4);
                 return (
                   <tr key={`${e.week_of}-${e.name}`}>
-                    <td className={styles.nowrap}>
-                      {byDeadline && dl ? shortDate(dl.date) : shortDate(e.week_of)}
-                      {byDeadline ? <small>week of {shortDate(e.week_of)}</small> : closes}
-                    </td>
                     <td className={styles.event}>
                       <a href={e.page_url} target="_blank" rel="noreferrer">
                         {e.name}
                       </a>
                       <small>
-                        {e.level.replace('Challenger', 'CH')} · {e.surface}
+                        {shortDate(e.week_of)} · {e.level.replace('Challenger', 'CH')} · {e.surface}
                         {e.calendar !== 'published' ? <em className={styles.tag}>date from last year</em> : null}
                       </small>
+                      {dl ? (
+                        <small>
+                          closes {shortDate(dl.date)} · <span className={dl.days_left <= 7 ? styles.urgent : ''}>{dl.days_left === 0 ? 'today' : `${dl.days_left} days`}</span>
+                        </small>
+                      ) : null}
                     </td>
                     <td>
                       <SideCell side={e.singles} kind="singles" eventYear={year} cuts={e.cuts_by_season} />
@@ -266,7 +262,7 @@ function EntriesCard({ data }: { data: EntryData }) {
         </button>
       ) : null}
       <p className={styles.foot}>
-        Events already played show the real cut and whether your current ranking made it. Upcoming events show the chance, from recent real cuts.
+        Events already played show the real cut and whether your current ranking made it. For the rest, “3 of 5” means your ranking would have got in during 3 of the last 5 seasons, going by that event’s real cuts.
         {data.projected_events ? ` ${data.projected_events} events use last season's dates.` : ''}
       </p>
     </section>
@@ -281,7 +277,7 @@ type PlanData = {
     total_travel_km: number;
     year_end_outlook: Record<'singles' | 'doubles', { now: { rank: number; points: number }; rank: { best_case: number | null; median: number | null; worst_case: number | null } }>;
   };
-  schedule: { week_of: string; name: string; country: string | null; level: string; page_url: string; singles: { main_draw_pct: number; qualifying_pct: number }; doubles: { entry_pct: number }; calendar: string }[];
+  schedule: { week_of: string; name: string; country: string | null; level: string; page_url: string; singles: { main_draw_record: Record5 | null; main_or_qualifying_record: Record5 | null }; doubles: { entry_record: Record5 | null }; calendar: string }[];
   cautions: string[];
 };
 
@@ -343,8 +339,8 @@ function PlanCard({ data }: { data: PlanData }) {
                     {e.calendar !== 'published' ? <em className={styles.tag}>date from last year</em> : null}
                   </small>
                 </td>
-                <td className={styles.num}>{Math.min(100, e.singles.main_draw_pct + e.singles.qualifying_pct)}%</td>
-                <td className={styles.num}>{e.doubles.entry_pct}%</td>
+                <td className={styles.num}>{e.singles.main_or_qualifying_record ? ofText(e.singles.main_or_qualifying_record) : '—'}</td>
+                <td className={styles.num}>{e.doubles.entry_record ? ofText(e.doubles.entry_record) : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -362,7 +358,7 @@ function PlanCard({ data }: { data: PlanData }) {
           ))}
         </ul>
       ) : null}
-      <p className={styles.foot}>Ranges come from simulating the planned events. Singles shows main-draw plus qualifying chances.</p>
+      <p className={styles.foot}>Ranges come from simulating the planned events. “3 of 5” is how many of the last 5 seasons your ranking would have got into the main draw or qualifying (singles) or the doubles draw, going by that event’s real cuts.</p>
     </section>
   );
 }

@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { askEnabled, checkAccess, limitReason, recordQuestion, recordTokens, resetLimits } from './access';
 
 const headers = (code?: string) => new Headers(code === undefined ? {} : { 'x-ask-code': code });
@@ -47,5 +50,31 @@ describe('access gate', () => {
     expect(limitReason('me')).toBeNull();
     recordTokens('me', 600);
     expect(limitReason('me')).toMatch(/limit/i);
+  });
+
+  it('stops for the month at the monthly budget even when each day is under its own', () => {
+    process.env.ASK_DAILY_TOKENS = '1000000';
+    process.env.ASK_MONTHLY_TOKENS = '1000';
+    recordTokens('me', 600);
+    expect(limitReason('me')).toBeNull();
+    recordTokens('me', 600);
+    expect(limitReason('me')).toMatch(/month/i);
+  });
+
+  it('keeps counting across a server restart, so a restart cannot reset the cap', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ask-usage-'));
+    process.env.ASK_USAGE_FILE = path.join(dir, 'usage.json');
+    process.env.ASK_DAILY_TOKENS = '1000';
+    vi.resetModules();
+    const first = await import('./access');
+    first.recordTokens('me', 700);
+    vi.resetModules();
+    const second = await import('./access'); // a fresh process: nothing in memory
+    expect(second.limitReason('me')).toBeNull();
+    second.recordTokens('me', 700);
+    vi.resetModules();
+    const third = await import('./access');
+    expect(third.limitReason('me')).toMatch(/limit/i);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

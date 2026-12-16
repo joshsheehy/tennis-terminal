@@ -36,7 +36,7 @@ const EXPLAIN = /based (off|on)|how (does|do|is|are|did)|why\b|explain|what does
 const METHOD = `**How these numbers work**
 
 - **Cuts are real.** Each is the last ranking that got into that draw, read from the official draw sheets, season by season. Nothing is predicted.
-- **Chance of getting in** compares your ranking at the entry deadline with that event's recent real cuts and how much they moved year to year.
+- **"3 of 5"** means your ranking would have got in during 3 of the last 5 seasons, using that event's real cut for each season. There are no percentages.
 - **"Would have made it"** is a plain fact: would your ranking have made the latest real cut on record.
 - **Doubles teams** enter on each player's best ranking (singles or doubles) added together.
 - **Expected points** come from what players ranked near you scored at that level in 2025.
@@ -88,9 +88,10 @@ function answerFrom(name: string, raw: string): string {
       const first = events[0];
       return `**${events.length} events** still open. Soonest: **${first.name}**, ${first.next_deadline.draw.toLowerCase()} closes **${short(first.next_deadline.date)}** (${first.next_deadline.days_left} days).${NEXT}`;
     }
-    const best = events.filter((e) => e.singles).sort((a, b) => (b.singles.main_draw_pct ?? 0) - (a.singles.main_draw_pct ?? 0)).slice(0, 3);
+    const share = (e: any) => (e.singles.main_draw_record ? e.singles.main_draw_record.made / e.singles.main_draw_record.of : 0);
+    const best = events.filter((e) => e.singles?.main_draw_record).sort((a, b) => share(b) - share(a)).slice(0, 3);
     const filter = data.filter ? ` (filtered: ${String(data.filter).replace(/_/g, ' ')}; ${data.events_before_filter} before filtering)` : '';
-    const names = best.length ? ` Strongest singles chances: ${best.map((e) => `**${e.name}** ${e.singles.main_draw_pct ?? 0}%`).join(', ')}.` : '';
+    const names = best.length ? ` Best singles records: ${best.map((e) => `**${e.name}** (main draw in ${e.singles.main_draw_record.made} of the last ${e.singles.main_draw_record.of} years)`).join(', ')}.` : '';
     const proj = data.projected_events ? ` ${data.projected_events} are projected from last season's dates.` : '';
     return `**${data.events_total} events** between ${short(data.window.split(' to ')[0])} and ${short(data.window.split(' to ')[1])}${filter}.${names}${proj}${NEXT}`;
   }

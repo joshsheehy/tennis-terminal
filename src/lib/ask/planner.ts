@@ -14,7 +14,7 @@ import {
   simulate, solve, toMs, valuePerPoint, type Cand, type CutBelief, type EventEval, type EventInputs, type NewResult,
   type PlannedForSim, type Profile, type SolveParams,
 } from './model';
-import { matchesShow, nextDeadline, type Show } from './entry-filter';
+import { mainOrQualifying, matchesShow, nextDeadline, track, verdictFromRecord, type Show } from './entry-filter';
 import { levelMatches, SITE, ymd } from './lookup';
 
 export type Focus = 'balanced' | 'singles' | 'doubles';
@@ -123,21 +123,23 @@ async function loadCutHistory(slugs: string[], y1: number): Promise<Map<string, 
        join tournaments t on t.id = te.tournament_id
       where t.slug = any($1::text[]) and te.status = 'held' and te.year between $2 and $3
       order by te.year`,
-    [slugs, y1 - 3, y1]
+    [slugs, y1 - 5, y1]
   );
   for (const r of rows) {
     const h: CutHistory = out.get(r.slug) ?? { sm: [], sq: [], dm: [], years: [], byYear: {} };
     const season = (h.byYear[r.year] ??= {});
+    // five seasons are kept for "would have got in N of the last 5 years"; the odds model keeps its own last four
+    const recent = r.year >= y1 - 3;
     if (r.event_type === 'singles' && r.draw_type === 'main') {
       const v = Math.max(r.direct ?? 0, r.alt ?? 0);
-      if (v > 0) { h.sm.push(v); h.years.push(r.year); season.singles_main = v; }
+      if (v > 0) { if (recent) { h.sm.push(v); h.years.push(r.year); } season.singles_main = v; }
     } else if (r.event_type === 'singles' && r.draw_type === 'qualifying' && r.direct != null) {
-      h.sq.push(r.direct);
+      if (recent) h.sq.push(r.direct);
       season.singles_qualifying = r.direct;
     }
     else if (r.event_type === 'doubles' && r.draw_type === 'main') {
       const v = r.adv ?? r.direct;
-      if (v != null) { h.dm.push(v); season.doubles = v; }
+      if (v != null) { if (recent) h.dm.push(v); season.doubles = v; }
     }
     out.set(r.slug, h);
   }
@@ -301,8 +303,6 @@ export type EntryArgs = PlanArgs & {
   top?: number;
 };
 
-const pctOf = (p: number) => Math.round(p * 100);
-
 /** The last season with a number for this draw. */
 function lastSeason(history: Record<number, SeasonCuts>, key: keyof SeasonCuts): { year: number; cut: number } | null {
   const years = Object.keys(history).map(Number).sort((x, y) => y - x);
@@ -346,13 +346,21 @@ export async function entryCheck(args: EntryArgs) {
     const lastQual = lastSeason(e.history, 'singles_qualifying');
     const lastDbl = lastSeason(e.history, 'doubles');
     const either = ev.pMain + ev.pQual;
+    // What the player is told: in how many of the last five seasons this ranking would have got in, from the real cuts.
+    const year = Number(e.monday.slice(0, 4));
+    const mainRecord = track(e.history, (s) => s.singles_main, rk.rankS, year);
+    const eitherRecord = track(e.history, mainOrQualifying, rk.rankS, year);
+    const doublesRecord = track(e.history, (s) => s.doubles, team, year);
+    const open = Boolean(e.inputs.singlesMain?.open || e.inputs.singlesQual?.open); // draw not full: an open draw is judged by the model
+    const modelVerdict = !e.inputs.singlesMain && !e.inputs.singlesQual ? 'no cut on record'
+      : ev.pMain >= 0.75 ? 'likely main draw' : either >= 0.75 ? 'likely at least qualifying' : either >= 0.35 ? 'borderline' : 'unlikely';
+    const doublesShare = doublesRecord ? doublesRecord.made / doublesRecord.of : 0;
 
     const singles = rk.rankS == null ? null : {
       your_rank: rk.rankS,
-      verdict: !e.inputs.singlesMain && !e.inputs.singlesQual ? 'no cut on record'
-        : ev.pMain >= 0.75 ? 'likely main draw' : either >= 0.75 ? 'likely at least qualifying' : either >= 0.35 ? 'borderline' : 'unlikely',
-      main_draw_pct: e.inputs.singlesMain ? pctOf(ev.pMain) : null,
-      qualifying_pct: e.inputs.singlesQual ? pctOf(ev.pQual) : null,
+      verdict: (open ? null : verdictFromRecord(mainRecord, eitherRecord)) ?? modelVerdict,
+      main_draw_record: mainRecord,
+      main_or_qualifying_record: eitherRecord,
       against_latest_cut: !lastMain && !lastQual ? 'no data'
         : lastMain && rk.rankS <= lastMain.cut ? `would have made main draw (${lastMain.year})`
           : lastQual && rk.rankS <= lastQual.cut ? `would have made qualifying (${lastQual.year})` : `would not have got in (${(lastQual ?? lastMain)!.year})`,
@@ -362,8 +370,10 @@ export async function entryCheck(args: EntryArgs) {
       your_best_rank: bestRank(rk.rankS, rk.rankD),
       partner_best_rank: partner,
       team_ranking: team,
-      verdict: !e.inputs.doublesMain ? 'no cut on record' : ev.pDoubles >= 0.75 ? 'likely in' : ev.pDoubles >= 0.35 ? 'borderline' : 'unlikely',
-      entry_pct: e.inputs.doublesMain ? pctOf(ev.pDoubles) : null,
+      verdict: !e.inputs.doublesMain ? 'no cut on record'
+        : e.inputs.doublesMain.open || !doublesRecord ? (ev.pDoubles >= 0.75 ? 'likely in' : ev.pDoubles >= 0.35 ? 'borderline' : 'unlikely')
+          : doublesRecord.of >= 2 && doublesShare >= 0.75 ? 'likely in' : doublesShare >= 0.35 ? 'borderline' : 'unlikely',
+      entry_record: doublesRecord,
       against_latest_cut: !lastDbl ? 'no data' : team <= lastDbl.cut ? `would have got in (${lastDbl.year})` : `would not have got in (${lastDbl.year})`,
       expected_points: round(ev.eDoubles),
     };
@@ -397,7 +407,7 @@ export async function entryCheck(args: EntryArgs) {
       ? { singles: args.singles_rank ?? 'not given', doubles: args.doubles_rank ?? 'not given', partner_best: args.partner_rank ?? 'same as the player' }
       : { from: `${profile!.player}'s profile (${profile!.fetched}), projected to each entry date as points expire`, partner_best: a.partner_rank ?? 'same as the player' },
     how_to_read:
-      'cuts_by_season are real cuts (lower number = harder to get in): singles_main, singles_qualifying, doubles (combined team ranking). The percentages are the chance this season, judged from those seasons and how much they varied. against_latest_cut is a plain fact: would this ranking have made the latest real cut on record (for an event already played this season, that is the real cut from this season)? Neither is a guarantee. Doubles team ranking = each player\'s best ranking (singles or doubles) added together. No cut predictions are used.',
+      'cuts_by_season are real cuts (lower number = harder to get in): singles_main, singles_qualifying, doubles (combined team ranking). main_draw_record, main_or_qualifying_record (singles) and entry_record (doubles) say in how many of the last five seasons on record this ranking would have got in: made out of of, with the cut for each season listed. That is the evidence to quote ("would have made the main draw in 2 of the last 5 years"); there are no percentages. against_latest_cut is the same fact for the latest season only (for an event already played this season, that is the real cut from this season). Past seasons are not a guarantee. Doubles team ranking = each player\'s best ranking (singles or doubles) added together. No cut predictions are used.',
     sort: a.sort ?? 'date',
     events_total: shown.length,
     ...((a.show ?? 'all') !== 'all' ? { filter: a.show, events_before_filter: rows.length } : {}),
@@ -408,18 +418,22 @@ export async function entryCheck(args: EntryArgs) {
 }
 
 const round = (x: number, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
-const pct = (p: number) => Math.round(p * 100);
 
 function describe(e: PlanEvent, rk: Ranks, ev: EventEval, partnerRank: number | null, value: number) {
+  const year = Number(e.monday.slice(0, 4));
+  const team = teamRanking(rk.rankS, rk.rankD, partnerRank);
   return {
     week_of: e.monday, name: e.name, city: e.city, country: e.country, level: e.level, surface: e.surface, indoor: e.indoor,
     calendar: e.projected ? 'projected from the 2026 edition (2027 dates not published yet)' : 'published',
     singles: {
-      your_rank_at_entry: rk.rankS, main_draw_pct: pct(ev.pMain), qualifying_pct: pct(ev.pQual), expected_points: round(ev.eSingles),
+      your_rank_at_entry: rk.rankS,
+      main_draw_record: track(e.history, (s) => s.singles_main, rk.rankS, year),
+      main_or_qualifying_record: track(e.history, mainOrQualifying, rk.rankS, year),
+      expected_points: round(ev.eSingles),
       cut_basis: { main: e.inputs.singlesMain?.source ?? null, qualifying: e.inputs.singlesQual?.source ?? null },
     },
     doubles: {
-      your_rank_at_entry: rk.rankD, team_ranking: teamRanking(rk.rankS, rk.rankD, partnerRank), entry_pct: pct(ev.pDoubles),
+      your_rank_at_entry: rk.rankD, team_ranking: team, entry_record: track(e.history, (s) => s.doubles, team, year),
       expected_points: round(ev.eDoubles), cut_basis: e.inputs.doublesMain?.source ?? null,
     },
     weighted_value: round(value),
@@ -553,7 +567,8 @@ export async function planYear(args: PlanArgs) {
   if (lowSample) cautions.push('Some expected-points estimates rest on fewer than 25 comparable 2025 results.');
   const nProjected = picked.filter((p) => p?.x.e.projected).length;
   if (nProjected) cautions.push(`${nProjected} of ${schedule.length} planned events are projected from their 2026 dates: the 2027 calendar isn't published for those weeks yet, so dates and even the event could change.`);
-  const noSingles = schedule.filter((s) => s.singles.main_draw_pct + s.singles.qualifying_pct < 20).length;
+  // events where this ranking would not have made even qualifying in any of the seasons on record
+  const noSingles = schedule.filter((s) => (s.singles.main_or_qualifying_record?.made ?? 0) === 0).length;
 
   return {
     player: profile.player,

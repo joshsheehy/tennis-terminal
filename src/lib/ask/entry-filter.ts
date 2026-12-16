@@ -34,3 +34,43 @@ export function nextDeadline(deadlines: DeadlineLike[], today: string): (Deadlin
   const days = Math.round((Date.parse(`${upcoming.date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
   return { ...upcoming, days_left: days };
 }
+
+// ------------------------------------------------------------------ "would have got in N of the last M years"
+export type SeasonCutsLike = { singles_main?: number; singles_qualifying?: number; doubles?: number };
+export type Track = { made: number; of: number; seasons: { year: number; cut: number; got_in: boolean }[] };
+
+/**
+ * For each of the most recent seasons (up to `limit`, no later than `maxYear`) that has a real cut for this draw,
+ * would `rank` have got in? A lower ranking number is better, so the ranking gets in when it is at or below the cut.
+ * Newest season first. null when there is no ranking or no season with a cut.
+ */
+export function track(
+  history: Record<number, SeasonCutsLike>,
+  pick: (s: SeasonCutsLike) => number | undefined,
+  rank: number | null,
+  maxYear: number,
+  limit = 5
+): Track | null {
+  if (rank == null) return null;
+  const seasons: Track['seasons'] = [];
+  for (const y of Object.keys(history).map(Number).filter((n) => n <= maxYear).sort((a, b) => b - a)) {
+    const cut = pick(history[y]);
+    if (cut != null) seasons.push({ year: y, cut, got_in: rank <= cut });
+    if (seasons.length === limit) break;
+  }
+  return seasons.length ? { made: seasons.filter((s) => s.got_in).length, of: seasons.length, seasons } : null;
+}
+
+/** Singles "main draw or at least qualifying": the looser of the two cuts that season. */
+export const mainOrQualifying = (s: SeasonCutsLike): number | undefined =>
+  s.singles_main == null && s.singles_qualifying == null ? undefined : Math.max(s.singles_main ?? 0, s.singles_qualifying ?? 0);
+
+/** One word for the record: how often, over the seasons on record, this ranking would have got in. */
+export function verdictFromRecord(main: Track | null, either: Track | null): 'likely main draw' | 'likely at least qualifying' | 'borderline' | 'unlikely' | null {
+  if (!main && !either) return null;
+  const share = (t: Track | null) => (t ? t.made / t.of : 0);
+  if (main && main.of >= 2 && share(main) >= 0.75) return 'likely main draw';
+  if (either && either.of >= 2 && share(either) >= 0.75) return 'likely at least qualifying';
+  if (Math.max(share(main), share(either)) >= 0.35) return 'borderline';
+  return 'unlikely';
+}

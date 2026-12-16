@@ -72,7 +72,7 @@ export const ASK_TOOLS: AskTool[] = [
   ),
   def(
     'entry_check',
-    "One call for a whole date window: every event with level, surface, deadlines, the last three seasons' real cuts (singles main, qualifying, doubles), and for the player the chance of getting into singles and doubles plus whether the ranking would have made last season's cut. Pass singles_rank / doubles_rank / partner_rank to ask about any rankings; omit them to use the saved profile. Also the tool for calendar and deadline questions, and for the question what would I have got into this year (use from = Jan 1 and to = today: events already played are judged against their real cut). Unpublished weeks are projected from last season and marked.",
+    "One call for a whole date window: every event with level, surface, deadlines, the last five seasons' real cuts (singles main, qualifying, doubles), and for the player how many of those seasons the ranking would have got in (made out of of, with each season's cut), plus whether it would have made the latest cut. Pass singles_rank / doubles_rank / partner_rank to ask about any rankings; omit them to use the saved profile. Also the tool for calendar and deadline questions, and for the question what would I have got into this year (use from = Jan 1 and to = today: events already played are judged against their real cut). Unpublished weeks are projected from last season and marked.",
     z.object({
       singles_rank: z.number().int().positive().optional().describe('Singles ranking to check; omit to use the saved profile'),
       doubles_rank: z.number().int().positive().optional().describe('Doubles ranking to check; omit to use the saved profile'),

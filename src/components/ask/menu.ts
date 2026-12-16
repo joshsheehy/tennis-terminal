@@ -75,7 +75,7 @@ export const MENU: MenuCategory[] = [
     blurb: 'Where the numbers come from',
     options: [
       { label: 'What are these numbers based on?', question: 'What are these numbers based on?' },
-      { label: 'How accurate are the chances?', question: 'How accurate are the chances you show?' },
+      { label: 'How do you know if I would get in?', question: 'How do you work out whether I would get in?' },
     ],
   },
 ];

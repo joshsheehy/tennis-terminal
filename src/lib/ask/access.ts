@@ -2,6 +2,8 @@
 // this code opens nothing by itself.
 
 import { createHash, timingSafeEqual } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const sha = (s: string) => createHash('sha256').update(s).digest();
 
@@ -18,21 +20,54 @@ export function checkAccess(headers: Headers): Access {
   return ok ? { ok: true, who: 'code' } : { ok: false, status: 401, error: 'Wrong access code.' };
 }
 
-// ---- limits (per server process; enough for private testing)
+// ---- limits. Questions per hour is per server process; the token totals are kept in a file so that restarting
+// the server cannot reset the spending cap. (The hard stop is the spend limit set in the Anthropic Console.)
 const perHour = () => Number(process.env.ASK_MAX_PER_HOUR ?? 60);
 const dailyTokens = () => Number(process.env.ASK_DAILY_TOKENS ?? 600_000);
+const monthlyTokens = () => Number(process.env.ASK_MONTHLY_TOKENS ?? 6_000_000);
 
 const hits = new Map<string, number[]>();
-const spend = new Map<string, { day: string; tokens: number }>();
 const today = () => new Date().toISOString().slice(0, 10);
+
+/** Tokens used per day, everyone together. null path = not persisted (tests). */
+const usageFile = () => process.env.ASK_USAGE_FILE ?? (process.env.VITEST ? null : path.join(process.cwd(), '.ask-logs', 'usage.json'));
+let days: Record<string, number> | null = null;
+
+function loadDays(): Record<string, number> {
+  if (days) return days;
+  days = {};
+  const file = usageFile();
+  try {
+    if (file && fs.existsSync(file)) days = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, number>;
+  } catch {
+    // an unreadable file must not turn the cap off: start empty but keep counting
+  }
+  return days;
+}
+
+function saveDays(): void {
+  const file = usageFile();
+  if (!file || !days) return;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(days));
+  } catch {
+    // never let bookkeeping break an answer
+  }
+}
+
+const monthOf = (day: string) => day.slice(0, 7);
 
 /** null = allowed, otherwise the reason to say no. */
 export function limitReason(who: string, now = Date.now()): string | null {
   const recent = (hits.get(who) ?? []).filter((t) => now - t < 3_600_000);
   hits.set(who, recent);
   if (recent.length >= perHour()) return 'That is a lot of questions in an hour. Try again in a bit.';
-  const s = spend.get(who);
-  if (s && s.day === today() && s.tokens >= dailyTokens()) return "Today's usage limit is reached. It resets tomorrow.";
+  const d = loadDays();
+  const day = today();
+  if ((d[day] ?? 0) >= dailyTokens()) return "Today's usage limit is reached. It resets tomorrow.";
+  const month = Object.entries(d).filter(([k]) => monthOf(k) === monthOf(day)).reduce((sum, [, v]) => sum + v, 0);
+  if (month >= monthlyTokens()) return "This month's usage limit is reached. It resets next month, or the limit can be raised on purpose.";
   return null;
 }
 
@@ -40,12 +75,14 @@ export function recordQuestion(who: string, now = Date.now()): void {
   hits.set(who, [...(hits.get(who) ?? []), now]);
 }
 
-export function recordTokens(who: string, tokens: number): void {
-  const s = spend.get(who);
-  spend.set(who, s && s.day === today() ? { day: s.day, tokens: s.tokens + tokens } : { day: today(), tokens });
+export function recordTokens(_who: string, tokens: number): void {
+  const d = loadDays();
+  const day = today();
+  d[day] = (d[day] ?? 0) + tokens;
+  saveDays();
 }
 
 export function resetLimits(): void {
   hits.clear();
-  spend.clear();
+  days = {};
 }
