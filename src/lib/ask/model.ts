@@ -112,6 +112,20 @@ export function rankForPoints(tour: Tour, points: number): number | null {
   return Math.round(Math.exp(Math.log(c.rank[lo]) + t * (Math.log(c.rank[hi]) - Math.log(c.rank[lo]))));
 }
 
+/**
+ * Like rankForPoints, but anchored to the player's real ranking: the curve is a 2025 shape, so on its own it
+ * can put today's points at a different rank than the one on the official list (and show a better rank after
+ * points drop). The curve is scaled so the current points give exactly the current ranking, and a rank that
+ * moves later moves along the same curve.
+ */
+export function anchoredRank(tour: Tour, tp: { rank: number; points: number }, points: number): number | null {
+  const r = rankForPoints(tour, points);
+  if (r == null) return null;
+  const base = rankForPoints(tour, tp.points);
+  if (!base || !tp.rank) return r;
+  return Math.max(1, Math.round(r * (tp.rank / base)));
+}
+
 /** How much one extra ranking point improves the (log) ranking right now. Used to weigh singles vs doubles. */
 export function valuePerPoint(tour: Tour, points: number): number {
   const d = Math.max(5, points * 0.1);
@@ -438,10 +452,13 @@ export function simulate(plan: PlannedForSim[], s: TourProfile, d: TourProfile, 
     finalD.push(pointsAt(d, onDate, newD));
   }
   const q = (xs: number[], p: number) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(p * xs.length))];
-  const spread = (tour: Tour, xs: number[]) => ({
-    points: { p10: q(xs, 0.1), p50: q(xs, 0.5), p90: q(xs, 0.9) },
-    // better ranking = fewer points' worth of ranks: p10 points -> worst rank
-    rank: { best_case: rankForPoints(tour, q(xs, 0.9)), median: rankForPoints(tour, q(xs, 0.5)), worst_case: rankForPoints(tour, q(xs, 0.1)) },
-  });
+  const spread = (tour: Tour, xs: number[]) => {
+    const tp = tour === 'singles' ? s : d;
+    return {
+      points: { p10: q(xs, 0.1), p50: q(xs, 0.5), p90: q(xs, 0.9) },
+      // better ranking = fewer points' worth of ranks: p10 points -> worst rank
+      rank: { best_case: anchoredRank(tour, tp, q(xs, 0.9)), median: anchoredRank(tour, tp, q(xs, 0.5)), worst_case: anchoredRank(tour, tp, q(xs, 0.1)) },
+    };
+  };
   return { runs, singles: spread('singles', finalS), doubles: spread('doubles', finalD) };
 }

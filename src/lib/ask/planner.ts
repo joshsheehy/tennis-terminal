@@ -10,7 +10,7 @@ import { mainDrawCut } from '../swing-rank-check';
 import { loadReferenceCutoffs } from '../swings-page-data';
 import { knownTier, tierVerified } from './points';
 import {
-  addDays, bestRank, teamRanking, daysBetween, dataDir, evalEvent, expiryByMonth, haversineKm, loadProfile, mondayOf, pointsAt, rankForPoints, regionOf,
+  addDays, bestRank, teamRanking, daysBetween, dataDir, evalEvent, expiryByMonth, haversineKm, loadProfile, mondayOf, pointsAt, anchoredRank, regionOf,
   simulate, solve, toMs, valuePerPoint, type Cand, type CutBelief, type EventEval, type EventInputs, type NewResult,
   type PlannedForSim, type Profile, type SolveParams,
 } from './model';
@@ -270,7 +270,7 @@ type Ranks = { rankS: number | null; rankD: number | null; ptsS: number; ptsD: n
 function ranksOn(profile: Profile, date: string, newS: NewResult[], newD: NewResult[]): Ranks {
   const ptsS = pointsAt(profile.singles, date, newS);
   const ptsD = pointsAt(profile.doubles, date, newD);
-  return { rankS: rankForPoints('singles', ptsS), rankD: rankForPoints('doubles', ptsD), ptsS, ptsD };
+  return { rankS: anchoredRank('singles', profile.singles, ptsS), rankD: anchoredRank('doubles', profile.doubles, ptsD), ptsS, ptsD };
 }
 
 function evaluateAll(events: PlanEvent[], profile: Profile, newS: NewResult[], newD: NewResult[], partner: number | undefined) {
@@ -443,7 +443,7 @@ export async function myProfile(a: { player?: string; today?: string }) {
       counting_results: tp.countable.filter((r) => r.points > 0).length,
       points_book: [...tp.countable, ...tp.non_countable].filter((r) => r.points > 0).sort((x, y) => x.drop_date.localeCompare(y.drop_date))
         .map((r) => ({ result: `${r.event} ${r.round}`, points: r.points, drops: r.drop_date })),
-      expiring_by_month: expiring.map((m) => { running -= m.expiring; return { month: m.month, points_expiring: m.expiring, points_left_if_no_new_results: running, projected_rank_if_no_new_results: rankForPoints(tour, running) }; }),
+      expiring_by_month: expiring.map((m) => { running -= m.expiring; return { month: m.month, points_expiring: m.expiring, points_left_if_no_new_results: running, projected_rank_if_no_new_results: anchoredRank(tour, tp, running) }; }),
       benchmark_2025: bench && {
         players_in_band: bench.players, ranking_band: bench.band, events_per_year_median: bench.events_median,
         events_per_year_middle_half: `${bench.events_p25}-${bench.events_p75}`, longest_run_of_weeks_median: bench.longest_consecutive_run_median, longest_run_p75: bench.longest_consecutive_run_p75,
