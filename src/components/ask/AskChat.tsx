@@ -5,6 +5,9 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import styles from './AskChat.module.css';
 import { AskCard } from './AskCards';
+import {
+  BallMark, IconArrowDown, IconArrowUp, IconCheck, IconChevron, IconClose, IconCopy, IconMenu, IconNewChat, IconPencil, IconRetry, IconStop, TOPIC_ICONS,
+} from './AskIcons';
 import { MENU, type MenuOption } from './menu';
 
 type ToolState = { id: string; label: string; status: 'running' | 'done' | 'error' };
@@ -41,9 +44,13 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [openCat, setOpenCat] = useState<string | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
+  const [showJump, setShowJump] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const stickRef = useRef(true);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     try {
@@ -53,9 +60,11 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
     }
   }, []);
 
+  // Follow the answer as it streams, but only while the reader has not scrolled up to read something.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [msgs]);
+    const el = scrollerRef.current;
+    if (el && stickRef.current) el.scrollTo({ top: el.scrollHeight, behavior: busy ? 'auto' : 'smooth' });
+  }, [msgs, busy]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -65,12 +74,25 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [menuOpen]);
 
+  const onScroll = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+    stickRef.current = gap < 140;
+    setShowJump(gap > 260);
+  }, []);
+
+  const jump = () => {
+    stickRef.current = true;
+    scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: 'smooth' });
+  };
+
   const patch = useCallback((id: string, fn: (m: Msg) => Msg) => setMsgs((all) => all.map((m) => (m.id === id ? fn(m) : m))), []);
 
-  async function send(raw: string) {
+  async function send(raw: string, base: Msg[] = msgs) {
     const question = raw.trim();
     if (!question || busy || !code) return;
-    const history = [...msgs.filter((m) => !m.error), { role: 'user' as const, text: question, calls: [] as Call[], tools: [], cards: [], id: '' }]
+    const history = [...base.filter((m) => !m.error), { role: 'user' as const, text: question, calls: [] as Call[], tools: [], cards: [], id: '' }]
       .map((m) => ({ role: m.role, content: m.role === 'assistant' ? historyText(m as Msg) : m.text }))
       .filter((m) => m.content)
       .slice(-12);
@@ -78,16 +100,20 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
 
     const userMsg: Msg = { id: uid(), role: 'user', text: question, tools: [], calls: [], cards: [] };
     const botId = uid();
-    setMsgs((all) => [...all, userMsg, { id: botId, role: 'assistant', text: '', tools: [], calls: [], cards: [] }]);
+    setMsgs([...base, userMsg, { id: botId, role: 'assistant', text: '', tools: [], calls: [], cards: [] }]);
     setInput('');
     setBusy(true);
+    stickRef.current = true;
     if (areaRef.current) areaRef.current.style.height = 'auto';
 
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-ask-code': code },
         body: JSON.stringify({ messages: history }),
+        signal: controller.signal,
       });
       if (res.status === 401) {
         try {
@@ -95,7 +121,7 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
         } catch {}
         setCode('');
         setCodeError('That code was not accepted. Enter it again.');
-        setMsgs((all) => all.filter((m) => m.id !== botId && m.id !== userMsg.id));
+        setMsgs(base);
         return;
       }
       if (!res.ok || !res.body) {
@@ -134,11 +160,35 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
         }
       }
       patch(botId, (m) => ({ ...m, done: true }));
-    } catch {
-      patch(botId, (m) => ({ ...m, error: 'Lost the connection. Try again.', done: true }));
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') patch(botId, (m) => ({ ...m, done: true }));
+      else patch(botId, (m) => ({ ...m, error: 'Lost the connection. Try again.', done: true }));
     } finally {
+      abortRef.current = null;
       setBusy(false);
     }
+  }
+
+  const stop = () => abortRef.current?.abort();
+
+  function retry(botId: string) {
+    const i = msgs.findIndex((m) => m.id === botId);
+    const question = msgs[i - 1]?.text;
+    if (i < 1 || !question || busy) return;
+    void send(question, msgs.slice(0, i - 1));
+  }
+
+  async function copy(m: Msg) {
+    try {
+      await navigator.clipboard.writeText(visibleText(m.text));
+      setCopied(m.id);
+      setTimeout(() => setCopied((c) => (c === m.id ? null : c)), 1600);
+    } catch {}
+  }
+
+  function openMenu(cat?: string) {
+    if (cat) setOpenCat(cat);
+    setMenuOpen(true);
   }
 
   function pick(option: MenuOption) {
@@ -156,7 +206,7 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
       const i = option.question.indexOf('___');
       if (i >= 0) el.setSelectionRange(i, i + 3);
       el.style.height = 'auto';
-      el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+      el.style.height = `${Math.min(el.scrollHeight, 150)}px`;
     }, 50);
   }
 
@@ -171,14 +221,22 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
     setCodeDraft('');
   }
 
-  if (code === null) return <main className={styles.page} />;
+  function newChat() {
+    if (busy) return;
+    setMsgs([]);
+    setInput('');
+    stickRef.current = true;
+  }
+
+  if (code === null) return <main className={styles.shell} />;
 
   if (!code) {
     return (
-      <main className={styles.page}>
+      <main className={styles.shell}>
         <div className={styles.gate}>
-          <h1 className={styles.title}>Ask</h1>
-          <p className={styles.sub}>Private test. Enter the access code.</p>
+          <BallMark size={52} />
+          <h1 className={styles.gateTitle}>Ask TennisCuts</h1>
+          <p className={styles.gateSub}>Private test. Enter the access code to continue.</p>
           <input
             className={styles.codeInput}
             type="password"
@@ -190,7 +248,7 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
             aria-label="Access code"
           />
           {codeError ? <p className={styles.err}>{codeError}</p> : null}
-          <button className="btn btn--primary" onClick={saveCode} disabled={!codeDraft.trim()}>
+          <button className={styles.gateBtn} onClick={saveCode} disabled={!codeDraft.trim()}>
             Continue
           </button>
         </div>
@@ -199,148 +257,209 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
   }
 
   const last = msgs[msgs.length - 1];
-  const followups = last && last.role === 'assistant' && last.done && !last.error ? followupsOf(last.text) : [];
+  const followups = last && last.role === 'assistant' && last.done && !last.error && !busy ? followupsOf(last.text) : [];
 
   return (
-    <main className={styles.page}>
+    <main className={styles.shell}>
       <header className={styles.head}>
-        <button className={styles.menuBtn} onClick={() => setMenuOpen(true)} aria-label="Open the menu of topics" aria-expanded={menuOpen}>
-          <span /> <span /> <span />
+        <button className={styles.iconBtn} onClick={() => openMenu()} aria-label="Open topics and ideas" aria-expanded={menuOpen}>
+          <IconMenu size={21} />
         </button>
-        <h1 className={styles.title}>Ask</h1>
-        {msgs.length > 0 ? (
-          <button className={styles.ghost} onClick={() => !busy && setMsgs([])} disabled={busy}>
-            New chat
+        <div className={styles.headTitle}>
+          <h1>Ask</h1>
+          <span>{testMode ? 'Test mode' : 'Real cuts, real data'}</span>
+        </div>
+        <button className={styles.newBtn} onClick={newChat} disabled={busy || msgs.length === 0} aria-label="Start a new chat">
+          <IconNewChat size={18} />
+          <span>New chat</span>
+        </button>
+      </header>
+
+      <div className={styles.scroller} ref={scrollerRef} onScroll={onScroll}>
+        {msgs.length === 0 ? (
+          <section className={styles.empty}>
+            <BallMark size={60} className={styles.emptyMark} />
+            <h2>What do you want to know?</h2>
+            <p>Entries, cuts, points and deadlines, straight from TennisCuts data.</p>
+            {testMode ? <span className={styles.testPill}>Test mode: scripted answers, not the AI</span> : null}
+            <div className={styles.topicRow} role="list" aria-label="Topics">
+              {MENU.map((c) => {
+                const Icon = TOPIC_ICONS[c.id];
+                return (
+                  <button key={c.id} role="listitem" className={styles.topicChip} onClick={() => openMenu(c.id)}>
+                    {Icon ? <Icon size={16} /> : null}
+                    {c.title}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ) : (
+          <section className={styles.thread} aria-live="polite">
+            {testMode ? <span className={styles.testPill}>Test mode: scripted answers, not the AI</span> : null}
+            {msgs.map((m) =>
+              m.role === 'user' ? (
+                <div key={m.id} className={`${styles.row} ${styles.rowUser}`}>
+                  <div className={styles.user}>{m.text}</div>
+                </div>
+              ) : (
+                <div key={m.id} className={`${styles.row} ${styles.rowBot}`}>
+                  <BallMark size={28} className={styles.avatar} />
+                  <div className={styles.botBody}>
+                    {m.tools.map((t) => (
+                      <div key={t.id} className={`${styles.tool} ${t.status === 'running' ? styles.toolRunning : ''}`}>
+                        {t.status === 'running' ? <span className={styles.spinner} /> : t.status === 'error' ? <span className={styles.toolErr}>!</span> : <IconCheck size={14} />}
+                        {t.label}
+                      </div>
+                    ))}
+                    {m.cards.map((c, i) => (
+                      <AskCard key={`${c.tool}-${i}`} tool={c.tool} data={c.data} />
+                    ))}
+                    {m.text ? (
+                      <div className={styles.md}>
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          components={{
+                            a: ({ href, children }) => (
+                              <a href={href} target="_blank" rel="noreferrer">
+                                {children}
+                              </a>
+                            ),
+                            table: ({ children }) => (
+                              <div className={styles.tableWrap}>
+                                <table>{children}</table>
+                              </div>
+                            ),
+                          }}
+                        >
+                          {visibleText(m.text)}
+                        </ReactMarkdown>
+                      </div>
+                    ) : !m.error && !m.done ? (
+                      <div className={styles.dots} aria-label="Working on it">
+                        <i />
+                        <i />
+                        <i />
+                      </div>
+                    ) : null}
+                    {m.error ? (
+                      <div className={styles.errBox} role="alert">
+                        <span>{m.error}</span>
+                        <button onClick={() => retry(m.id)} disabled={busy}>
+                          <IconRetry size={15} /> Try again
+                        </button>
+                      </div>
+                    ) : null}
+                    {m.done && m.text && !m.error ? (
+                      <div className={styles.actions}>
+                        <button onClick={() => copy(m)} aria-label="Copy this answer">
+                          {copied === m.id ? <IconCheck size={15} /> : <IconCopy size={15} />}
+                          {copied === m.id ? 'Copied' : 'Copy'}
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              )
+            )}
+            <div className={styles.endSpace} />
+          </section>
+        )}
+      </div>
+
+      <div className={styles.dock}>
+        {showJump ? (
+          <button className={styles.jump} onClick={jump} aria-label="Jump to the latest message">
+            <IconArrowDown size={18} />
           </button>
         ) : null}
-      </header>
-      {testMode ? <p className={styles.banner}>Test mode: scripted answers from real data, not the AI. It only recognises a few kinds of question.</p> : null}
-
-      {msgs.length === 0 ? (
-        <section className={styles.empty}>
-          <p>What do you want to know?</p>
-          <button className={styles.hint} onClick={() => setMenuOpen(true)}>
-            Browse ideas by topic
-          </button>
-        </section>
-      ) : (
-        <section className={styles.thread} aria-live="polite">
-          {msgs.map((m) =>
-            m.role === 'user' ? (
-              <div key={m.id} className={styles.user}>
-                {m.text}
-              </div>
-            ) : (
-              <div key={m.id} className={styles.bot}>
-                {m.tools.map((t) => (
-                  <div key={t.id} className={`${styles.tool} ${t.status === 'running' ? styles.toolRunning : ''}`}>
-                    {t.status === 'running' ? '⏳' : t.status === 'error' ? '⚠️' : '✓'} {t.label}
-                  </div>
-                ))}
-                {m.cards.map((c, i) => (
-                  <AskCard key={`${c.tool}-${i}`} tool={c.tool} data={c.data} />
-                ))}
-                {m.text ? (
-                  <div className={styles.md}>
-                    <ReactMarkdown
-                      remarkPlugins={[remarkGfm]}
-                      components={{
-                        a: ({ href, children }) => (
-                          <a href={href} target="_blank" rel="noreferrer">
-                            {children}
-                          </a>
-                        ),
-                        table: ({ children }) => (
-                          <div className={styles.tableWrap}>
-                            <table>{children}</table>
-                          </div>
-                        ),
-                      }}
-                    >
-                      {visibleText(m.text)}
-                    </ReactMarkdown>
-                  </div>
-                ) : !m.error && m.tools.length === 0 ? (
-                  <div className={styles.tool}>Thinking…</div>
-                ) : null}
-                {m.error ? <p className={styles.err}>{m.error}</p> : null}
-              </div>
-            )
+        {followups.length > 0 ? (
+          <div className={styles.followups} role="list" aria-label="Suggested follow-ups">
+            {followups.map((f) => (
+              <button key={f} role="listitem" className={styles.followChip} onClick={() => send(f)}>
+                {f}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <form
+          className={styles.composer}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!busy) void send(input);
+          }}
+        >
+          <textarea
+            ref={areaRef}
+            className={styles.input}
+            rows={1}
+            value={input}
+            placeholder="Ask about cuts, entries, points…"
+            aria-label="Your question"
+            enterKeyHint="send"
+            onChange={(e) => {
+              setInput(e.target.value);
+              e.target.style.height = 'auto';
+              e.target.style.height = `${Math.min(e.target.scrollHeight, 150)}px`;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                if (!busy) void send(input);
+              }
+            }}
+          />
+          {busy ? (
+            <button className={`${styles.send} ${styles.stop}`} type="button" onClick={stop} aria-label="Stop answering">
+              <IconStop size={18} />
+            </button>
+          ) : (
+            <button className={styles.send} type="submit" disabled={!input.trim()} aria-label="Send">
+              <IconArrowUp size={19} />
+            </button>
           )}
-          {followups.length > 0 ? (
-            <div className={styles.followups}>
-              {followups.map((f) => (
-                <button key={f} className="chip" onClick={() => send(f)} disabled={busy}>
-                  {f}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <div ref={endRef} className={styles.end} />
-        </section>
-      )}
-
-      <form
-        className={styles.composer}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send(input);
-        }}
-      >
-        <textarea
-          ref={areaRef}
-          className={styles.input}
-          rows={1}
-          value={input}
-          placeholder="Ask about cuts, entries, points…"
-          aria-label="Your question"
-          onChange={(e) => {
-            setInput(e.target.value);
-            e.target.style.height = 'auto';
-            e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`;
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              void send(input);
-            }
-          }}
-        />
-        <button className="btn btn--primary" type="submit" disabled={busy || !input.trim()}>
-          Send
-        </button>
-      </form>
+        </form>
+      </div>
 
       {menuOpen ? (
         <div className={styles.overlay} onClick={() => setMenuOpen(false)}>
-          <aside className={styles.drawer} role="dialog" aria-label="Topics" onClick={(e) => e.stopPropagation()}>
+          <aside className={styles.drawer} role="dialog" aria-modal="true" aria-label="Topics and ideas" onClick={(e) => e.stopPropagation()}>
             <div className={styles.drawerHead}>
-              <strong>Ideas</strong>
-              <button ref={closeRef} className={styles.close} onClick={() => setMenuOpen(false)} aria-label="Close menu">
-                ✕
+              <div>
+                <strong>Ideas</strong>
+                <span>Pick a question, or just type your own.</span>
+              </div>
+              <button ref={closeRef} className={styles.iconBtn} onClick={() => setMenuOpen(false)} aria-label="Close">
+                <IconClose size={19} />
               </button>
             </div>
             <nav className={styles.cats}>
               {MENU.map((c) => {
                 const open = openCat === c.id;
+                const Icon = TOPIC_ICONS[c.id];
                 return (
-                  <div key={c.id} className={styles.cat}>
+                  <div key={c.id} className={`${styles.cat} ${open ? styles.catOpen : ''}`}>
                     <button className={styles.catBtn} aria-expanded={open} onClick={() => setOpenCat(open ? null : c.id)}>
-                      <span>
+                      <span className={styles.catIcon}>{Icon ? <Icon size={19} /> : null}</span>
+                      <span className={styles.catText}>
                         <strong>{c.title}</strong>
                         <small>{c.blurb}</small>
                       </span>
-                      <i className={open ? styles.chevOpen : styles.chev} aria-hidden>
-                        ›
-                      </i>
+                      <IconChevron size={18} className={open ? styles.chevOpen : styles.chev} />
                     </button>
                     {open ? (
                       <ul className={styles.opts}>
                         {c.options.map((o) => (
                           <li key={o.label}>
                             <button onClick={() => pick(o)} disabled={busy && !o.edit}>
-                              {o.label}
-                              {o.edit ? <span className={styles.editMark}>edit</span> : null}
+                              <span>{o.label}</span>
+                              {o.edit ? (
+                                <span className={styles.editMark}>
+                                  <IconPencil size={12} /> fill in
+                                </span>
+                              ) : (
+                                <IconChevron size={16} className={styles.optGo} />
+                              )}
                             </button>
                           </li>
                         ))}
@@ -350,7 +469,6 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
                 );
               })}
             </nav>
-            <p className={styles.drawerFoot}>You can also type any question, and ask follow-ups.</p>
           </aside>
         </div>
       ) : null}
