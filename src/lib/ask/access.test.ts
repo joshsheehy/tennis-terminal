@@ -78,3 +78,25 @@ describe('access gate', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe('signed-in accounts', () => {
+  const env = { ...process.env };
+  afterEach(() => {
+    process.env = { ...env };
+  });
+
+  it('lets an allowed account in without a code, and shows nothing to anyone else', () => {
+    delete process.env.ASK_ACCESS_CODE;
+    process.env.ASK_ALLOWED_EMAILS = 'owner@example.com';
+    expect(checkAccess(new Headers(), 'Owner@Example.com')).toEqual({ ok: true, who: 'account' });
+    expect(checkAccess(new Headers(), 'someone@example.com')).toMatchObject({ ok: false, status: 404 });
+    expect(checkAccess(new Headers({ 'x-ask-code': 'anything-at-all' }))).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it('is off when neither is configured', () => {
+    delete process.env.ASK_ACCESS_CODE;
+    delete process.env.ASK_ALLOWED_EMAILS;
+    expect(askEnabled()).toBe(false);
+    expect(checkAccess(new Headers(), 'owner@example.com')).toMatchObject({ ok: false, status: 404 });
+  });
+});

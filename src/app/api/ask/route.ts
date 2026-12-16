@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { checkAccess, limitReason, recordQuestion, recordTokens } from '@/lib/ask/access';
+import { accountsConfigured, checkAccess, limitReason, recordQuestion, recordTokens } from '@/lib/ask/access';
 import { claudeStreamTurn, friendlyClaudeError } from '@/lib/ask/claude';
 import { runAsk, type AskEvent, type AskUsage } from '@/lib/ask/engine';
 import { logAsk } from '@/lib/ask/log';
 import { mockStreamTurn } from '@/lib/ask/mock';
 import { buildSystemPrompt } from '@/lib/ask/prompt';
-import { rejectUnsafeWrite } from '@/lib/auth-request';
+import { hydrateUsage, persistUsage } from '@/lib/ask/usage-db';
+import { currentUser, rejectUnsafeWrite } from '@/lib/auth-request';
 
-// Private test endpoint for the AI assistant. OFF unless ASK_ACCESS_CODE is set (answers 404), and it checks that
-// code on every request. In production src/middleware.ts keeps every /api route behind the admin secret, so this
-// stays shut there until it is deliberately added to PUBLIC_API_PATHS.
+// Endpoint for the AI assistant. OFF (404) unless it is configured, and it checks on every request that the caller
+// is an allowed signed-in account or holds the access code. It is in PUBLIC_API_PATHS because it does its own check.
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,12 +24,20 @@ const Body = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const access = checkAccess(request.headers);
+  const user = accountsConfigured() ? await currentUser(request) : null;
+  const access = checkAccess(request.headers, user?.email);
   if (!access.ok) return NextResponse.json({ ok: false, error: access.error }, { status: access.status });
 
   const unsafe = rejectUnsafeWrite(request);
   if (unsafe) return unsafe;
 
+  try {
+    await hydrateUsage();
+  } catch (error) {
+    // If the spending record cannot be read, stop rather than spend without a cap.
+    console.error('[ask] usage check failed:', error);
+    return NextResponse.json({ ok: false, error: 'Could not check the usage limit. Try again shortly.' }, { status: 503 });
+  }
   const limited = limitReason(access.who);
   if (limited) return NextResponse.json({ ok: false, error: limited }, { status: 429 });
 
@@ -69,7 +77,9 @@ export async function POST(request: NextRequest) {
         console.error('[ask] failed:', failure);
         send({ type: 'error', message: friendlyClaudeError(error) });
       } finally {
-        recordTokens(access.who, usage.input + usage.output + usage.cacheWrite);
+        const spent = usage.input + usage.output + usage.cacheWrite;
+        recordTokens(access.who, spent);
+        await persistUsage(spent).catch((e) => console.error('[ask] could not store usage:', e));
         logAsk({
           at: new Date().toISOString(),
           question: history[history.length - 1].content,

@@ -4,7 +4,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { NAV_LINKS, isNavActive, screenTitle } from '@/lib/nav';
+import { ASK_LINK, NAV_LINKS, isNavActive, screenTitle } from '@/lib/nav';
+import { useAskAllowed } from './ask/useAskAllowed';
 
 function showsBrandInApp(pathname: string) {
   return pathname === '/' || pathname.startsWith('/schedule');
@@ -13,6 +14,7 @@ function showsBrandInApp(pathname: string) {
 export default function SiteNav() {
   const pathname = usePathname();
   const [isDark, setIsDark] = useState<boolean | null>(null);
+  const links = useAskAllowed(pathname) ? [...NAV_LINKS, ASK_LINK] : NAV_LINKS;
 
   useEffect(() => {
     const stored = localStorage.getItem('theme');
@@ -45,7 +47,7 @@ export default function SiteNav() {
         </span>
       </Link>
       <div className="site-nav__links">
-        {NAV_LINKS.map((l) => (
+        {links.map((l) => (
           <Link
             key={l.href}
             href={l.href}

@@ -8,6 +8,8 @@
 #   ASK_MOCK=1                 scripted answers, no AI and no API key; remove it to use the real AI
 #   ANTHROPIC_API_KEY=...      needed for the real AI
 #   ASK_MODEL=claude-haiku-5-5 optional (default is the cheapest model)
+#   ASK_PLAYER_ATP_ID=...      your ATP id; your points come from the weekly ranking pull
+#   ASK_PARTNER_RANK=...       optional, your doubles partner's best ranking
 #
 # The database address is read from the logged-in Railway CLI at start-up, held only in this process, and
 # every session is read-only, so this can never change production data.
@@ -28,7 +30,6 @@ fi
 
 export TZ=UTC
 export PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=20000'
-export ASK_DATA_DIR="${ASK_DATA_DIR:-$HOME/tenniscuts-ask/mcp/ask/data}"
 export NEXT_TELEMETRY_DISABLED=1
 
 if [ -z "${DATABASE_URL:-}" ]; then

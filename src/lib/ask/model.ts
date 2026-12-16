@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { COUNTING_RESULTS, pointsFor, type Result, type Tour } from './points';
 
-// Private player files and the 2025 results data live outside the repo; point ASK_DATA_DIR at them.
+// Anonymous 2025 results data and rank curves live in data/ask (no names in them). ASK_DATA_DIR points elsewhere if needed.
 export const dataDir = process.env.ASK_DATA_DIR ?? path.join(process.cwd(), 'data', 'ask');
 
 // ------------------------------------------------------------------ dates (UTC, 'YYYY-MM-DD')
@@ -50,8 +50,15 @@ export type Profile = {
   partner_doubles_rank?: number;
 };
 
-/** Newest data/<player>/*rankings_YYYY-MM-DD.json. */
+let live: Profile | null = null;
+/** The signed-up player's book read from the weekly ranking pull (see live-profile.ts). It wins over any file. */
+export function setLiveProfile(profile: Profile | null): void {
+  live = profile;
+}
+
+/** The live profile when there is one, otherwise the newest data/ask/<player>/*rankings_YYYY-MM-DD.json. */
 export function loadProfile(player: string): Profile {
+  if (live) return live;
   const dir = path.join(dataDir, player.toLowerCase().replace(/[^a-z0-9_-]/g, ''));
   if (!fs.existsSync(dir)) throw new Error(`No profile folder for "${player}" (looked in ${dir}).`);
   const files = fs.readdirSync(dir).filter((f) => /rankings_\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().reverse();

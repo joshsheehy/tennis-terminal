@@ -3,6 +3,7 @@
 // The model call is injected (StreamTurn) so the loop is tested with a fake model and no API key.
 
 import type Anthropic from '@anthropic-ai/sdk';
+import { forModel } from './compact';
 import { runTool, toolDefinitions } from './registry';
 
 export type AskUsage = { input: number; output: number; cacheRead: number; cacheWrite: number };
@@ -96,7 +97,7 @@ export async function runAsk(opts: {
             /* the model still gets the text; just no card */
           }
         }
-        return { type: 'tool_result', tool_use_id: call.id, content: clip(result.text), ...(result.ok ? {} : { is_error: true }) };
+        return { type: 'tool_result', tool_use_id: call.id, content: clip(forModel(call.name, result.text, MAX_TOOL_RESULT_CHARS)), ...(result.ok ? {} : { is_error: true }) };
       })
     );
     messages.push({ role: 'user', content: results });

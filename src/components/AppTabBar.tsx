@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
-import { APP_USER_AGENT_TOKEN, NAV_LINKS, NavKey, isNavActive } from '@/lib/nav';
+import { APP_USER_AGENT_TOKEN, ASK_LINK, NAV_LINKS, NavKey, isNavActive } from '@/lib/nav';
+import { useAskAllowed } from './ask/useAskAllowed';
 
 // Bottom tab bar for the iOS app. Rendered on every page but hidden by CSS
 // unless <html> carries .in-app (set before first paint by the head script in
@@ -32,6 +33,8 @@ const ICONS: Record<NavKey, React.ReactNode> = {
     </>
   ),
   saved: <path d="M6 3.5h12v17l-6-4.2-6 4.2z" />,
+  // A speech bubble.
+  ask: <path d="M20 11.5a7.5 7.5 0 0 1-10.8 6.7L4 19.5l1.4-4.6A7.5 7.5 0 1 1 20 11.5Z" />,
 };
 
 // <html class="in-app"> is set by a head script before first paint, outside
@@ -56,9 +59,10 @@ function useKeepAppMode() {
 export default function AppTabBar() {
   useKeepAppMode();
   const pathname = usePathname();
+  const links = useAskAllowed(pathname) ? [...NAV_LINKS, ASK_LINK] : NAV_LINKS;
   return (
     <nav className="app-tabbar" aria-label="Sections">
-      {NAV_LINKS.map((l) => {
+      {links.map((l) => {
         const on = isNavActive(l.href, pathname);
         return (
           <Link

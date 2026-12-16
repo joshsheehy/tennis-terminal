@@ -35,7 +35,8 @@ function historyText(m: Msg): string {
   return [visibleText(m.text), lookups].filter(Boolean).join('\n\n');
 }
 
-export default function AskChat({ testMode }: { testMode: boolean }) {
+/** byAccount: the server already recognised an allowed signed-in account, so no access code is asked for. */
+export default function AskChat({ testMode, byAccount }: { testMode: boolean; byAccount: boolean }) {
   const [code, setCode] = useState<string | null>(null);
   const [codeDraft, setCodeDraft] = useState('');
   const [codeError, setCodeError] = useState('');
@@ -91,7 +92,7 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
 
   async function send(raw: string, base: Msg[] = msgs) {
     const question = raw.trim();
-    if (!question || busy || !code) return;
+    if (!question || busy || (!byAccount && !code)) return;
     const history = [...base.filter((m) => !m.error), { role: 'user' as const, text: question, calls: [] as Call[], tools: [], cards: [], id: '' }]
       .map((m) => ({ role: m.role, content: m.role === 'assistant' ? historyText(m as Msg) : m.text }))
       .filter((m) => m.content)
@@ -111,11 +112,11 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
     try {
       const res = await fetch('/api/ask', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-ask-code': code },
+        headers: { 'content-type': 'application/json', ...(code ? { 'x-ask-code': code } : {}) },
         body: JSON.stringify({ messages: history }),
         signal: controller.signal,
       });
-      if (res.status === 401) {
+      if (res.status === 401 && !byAccount) {
         try {
           localStorage.removeItem(CODE_KEY);
         } catch {}
@@ -228,9 +229,9 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
     stickRef.current = true;
   }
 
-  if (code === null) return <main className={styles.shell} />;
+  if (!byAccount && code === null) return <main className={styles.shell} />;
 
-  if (!code) {
+  if (!byAccount && !code) {
     return (
       <main className={styles.shell}>
         <div className={styles.gate}>

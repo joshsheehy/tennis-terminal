@@ -43,6 +43,11 @@ const PUBLIC_API_PATHS = new Set([
   '/api/alerts/prefs',
   // Link-preview image for shared schedules (read-only, public data).
   '/api/og/schedule',
+  // The AI assistant and its connector. Each route does its own check (allowed account, access code, or connector
+  // token) and answers 404 unless it has been configured.
+  '/api/ask',
+  '/api/ask/access',
+  '/api/mcp',
 ]);
 
 // The secret can be supplied three ways so both automation and a human in a

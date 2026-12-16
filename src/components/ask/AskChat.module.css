@@ -774,6 +774,14 @@
   border-radius: 999px;
 }
 
+/* In the iOS app the top bar already says "Ask", and the tab bar below already covers the safe area. */
+:global(html.in-app) .headTitle {
+  display: none;
+}
+:global(html.in-app) .dock {
+  padding-bottom: 10px;
+}
+
 /* ------------------------------------------------------------ motion */
 @keyframes rise {
   from {

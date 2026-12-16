@@ -4,13 +4,14 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { cutsByLevel, searchTournaments, tournamentCuts } from './lookup';
+import { primeProfile } from './live-profile';
 import { entryCheck, myProfile } from './planner';
 
 const EVENT = z.enum(['singles', 'doubles']);
 const DRAW = z.enum(['main', 'qualifying']);
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
 
-const PLAYER = z.string().optional().describe('Player profile to use. Only "josh" (Joshua Sheehy) is loaded.');
+const PLAYER = z.string().optional().describe("Leave out. Only the owner's own profile is loaded.");
 const FOCUS = z.enum(['balanced', 'singles', 'doubles']).optional().describe('Which ranking matters more. Default balanced (weights each point by how much it moves that ranking).');
 const LEVELS = z.array(z.string()).optional().describe('Levels to consider, e.g. ["Challenger"]. Default: Challengers (plus ATP tour events only for players near direct-entry range).');
 const FILTERS = {
@@ -66,7 +67,7 @@ export const ASK_TOOLS: AskTool[] = [
   ),
   def(
     'my_profile',
-    "The player's current ATP singles and doubles ranking and points, every result that counts with its drop date, what expires each month (and the ranking if no new results came in), and how many events players at the same ranking play per year (2025 benchmark). Call before plan_year.",
+    "The player's current ATP singles and doubles ranking and points, every result that counts with its drop date, what expires each month (and the ranking if no new results came in), and how many events players at the same ranking play per year (2025 benchmark).",
     z.object({ player: PLAYER }),
     (a) => myProfile(a)
   ),
@@ -102,6 +103,8 @@ export function toolDefinitions(): Anthropic.Tool[] {
   });
 }
 
+const USES_PROFILE = new Set(['my_profile', 'entry_check']);
+
 /** Run one tool call the model asked for. Input is checked first; failures come back as text the model can read. */
 export async function runTool(name: string, rawInput: unknown): Promise<{ ok: boolean; text: string }> {
   const tool = ASK_TOOLS.find((t) => t.name === name);
@@ -111,6 +114,7 @@ export async function runTool(name: string, rawInput: unknown): Promise<{ ok: bo
     return { ok: false, text: `Error: bad input for ${name}: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ')}` };
   }
   try {
+    if (USES_PROFILE.has(name)) await primeProfile();
     return { ok: true, text: JSON.stringify(await tool.run(parsed.data as never)) };
   } catch (e) {
     return { ok: false, text: `Error: ${e instanceof Error ? e.message : String(e)}` };

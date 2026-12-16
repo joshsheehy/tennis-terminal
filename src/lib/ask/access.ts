@@ -1,5 +1,5 @@
-// Who may use the assistant, and how much. The feature is OFF unless ASK_ACCESS_CODE is set, so deploying
-// this code opens nothing by itself.
+// Who may use the assistant, and how much. The feature is OFF unless ASK_ALLOWED_EMAILS (signed-in TennisCuts
+// accounts) or ASK_ACCESS_CODE (local testing) is set, so deploying this code opens nothing by itself.
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
@@ -7,21 +7,41 @@ import path from 'node:path';
 
 const sha = (s: string) => createHash('sha256').update(s).digest();
 
-export function askEnabled(): boolean {
+export function codeConfigured(): boolean {
   return (process.env.ASK_ACCESS_CODE ?? '').length >= 8;
+}
+
+const allowedEmails = () =>
+  (process.env.ASK_ALLOWED_EMAILS ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+
+export const accountsConfigured = () => allowedEmails().length > 0;
+
+export function emailAllowed(email: string | null | undefined): boolean {
+  return Boolean(email) && allowedEmails().includes((email as string).trim().toLowerCase());
+}
+
+export function askEnabled(): boolean {
+  return codeConfigured() || accountsConfigured();
 }
 
 export type Access = { ok: true; who: string } | { ok: false; status: 401 | 404; error: string };
 
-export function checkAccess(headers: Headers): Access {
+/** userEmail is the signed-in account's, checked by the caller against the session, never taken from the request. */
+export function checkAccess(headers: Headers, userEmail?: string | null): Access {
   if (!askEnabled()) return { ok: false, status: 404, error: 'Not found.' };
+  if (emailAllowed(userEmail)) return { ok: true, who: 'account' };
+  if (!codeConfigured()) return { ok: false, status: 404, error: 'Not found.' };
   const supplied = headers.get('x-ask-code') ?? '';
   const ok = timingSafeEqual(sha(supplied), sha(process.env.ASK_ACCESS_CODE as string));
   return ok ? { ok: true, who: 'code' } : { ok: false, status: 401, error: 'Wrong access code.' };
 }
 
-// ---- limits. Questions per hour is per server process; the token totals are kept in a file so that restarting
-// the server cannot reset the spending cap. (The hard stop is the spend limit set in the Anthropic Console.)
+// ---- limits. Questions per hour is per server process. The token totals are kept in a file locally and in the
+// database in production (usage-db.ts), so a restart or redeploy cannot reset the spending cap. (The hard stop is
+// the spend limit set in the Anthropic Console.)
 const perHour = () => Number(process.env.ASK_MAX_PER_HOUR ?? 60);
 const dailyTokens = () => Number(process.env.ASK_DAILY_TOKENS ?? 600_000);
 const monthlyTokens = () => Number(process.env.ASK_MONTHLY_TOKENS ?? 6_000_000);
@@ -80,6 +100,11 @@ export function recordTokens(_who: string, tokens: number): void {
   const day = today();
   d[day] = (d[day] ?? 0) + tokens;
   saveDays();
+}
+
+/** Replace the in-memory totals with the stored ones (production keeps them in the database). */
+export function setTokenDays(stored: Record<string, number>): void {
+  days = { ...stored };
 }
 
 export function resetLimits(): void {
