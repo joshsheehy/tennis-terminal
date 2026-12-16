@@ -72,11 +72,15 @@ export const ASK_TOOLS: AskTool[] = [
   ),
   def(
     'entry_check',
-    "One call for a whole date window: every event with level, surface, deadlines, the last three seasons' real cuts (singles main, qualifying, doubles), and for the player the chance of getting into singles and doubles plus whether the ranking would have made last season's cut. Pass singles_rank / doubles_rank / partner_rank to ask about any rankings; omit them to use the saved profile. Also the tool for calendar and deadline questions. Unpublished weeks are projected from last season and marked.",
+    "One call for a whole date window: every event with level, surface, deadlines, the last three seasons' real cuts (singles main, qualifying, doubles), and for the player the chance of getting into singles and doubles plus whether the ranking would have made last season's cut. Pass singles_rank / doubles_rank / partner_rank to ask about any rankings; omit them to use the saved profile. Also the tool for calendar and deadline questions, and for the question what would I have got into this year (use from = Jan 1 and to = today: events already played are judged against their real cut). Unpublished weeks are projected from last season and marked.",
     z.object({
       singles_rank: z.number().int().positive().optional().describe('Singles ranking to check; omit to use the saved profile'),
       doubles_rank: z.number().int().positive().optional().describe('Doubles ranking to check; omit to use the saved profile'),
-      sort: z.enum(['date', 'value']).optional().describe('date (default) or value = most expected points first (ignores travel)'),
+      sort: z.enum(['date', 'value', 'deadline']).optional().describe('date (default), value = most expected points first (ignores travel), or deadline = soonest entry deadline first (events whose deadlines have all passed are left out)'),
+      show: z
+        .enum(['all', 'singles_main_draw', 'singles_qualifying_or_better', 'doubles_in'])
+        .optional()
+        .describe('Narrow the list to what the player asked for: only events whose singles main draw the ranking makes, singles main or qualifying, or doubles entry. Default all.'),
       top: z.number().int().min(1).max(150).optional().describe('Most events to return, default 80'),
       player: PLAYER,
       focus: FOCUS,

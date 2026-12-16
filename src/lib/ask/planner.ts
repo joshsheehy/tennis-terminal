@@ -14,6 +14,7 @@ import {
   simulate, solve, toMs, valuePerPoint, type Cand, type CutBelief, type EventEval, type EventInputs, type NewResult,
   type PlannedForSim, type Profile, type SolveParams,
 } from './model';
+import { matchesShow, nextDeadline, type Show } from './entry-filter';
 import { levelMatches, SITE, ymd } from './lookup';
 
 export type Focus = 'balanced' | 'singles' | 'doubles';
@@ -110,7 +111,7 @@ const fromReference = (cut: number | null | undefined, year: number | null, open
 type SeasonCuts = { singles_main?: number; singles_qualifying?: number; doubles?: number };
 type CutHistory = { sm: number[]; sq: number[]; dm: number[]; years: number[]; byYear: Record<number, SeasonCuts> };
 
-/** Last three seasons of cuts per tournament, for a steadier belief than last year alone. */
+/** Cuts for the last three seasons plus this one (an event already played has its real cut), for a steadier belief than last year alone. */
 async function loadCutHistory(slugs: string[], y1: number): Promise<Map<string, CutHistory>> {
   const out = new Map<string, CutHistory>();
   if (!slugs.length) return out;
@@ -122,7 +123,7 @@ async function loadCutHistory(slugs: string[], y1: number): Promise<Map<string, 
        join tournaments t on t.id = te.tournament_id
       where t.slug = any($1::text[]) and te.status = 'held' and te.year between $2 and $3
       order by te.year`,
-    [slugs, y1 - 3, y1 - 1]
+    [slugs, y1 - 3, y1]
   );
   for (const r of rows) {
     const h: CutHistory = out.get(r.slug) ?? { sm: [], sq: [], dm: [], years: [], byYear: {} };
@@ -295,7 +296,8 @@ function withProfileDefaults<T extends PlanArgs>(a: T): T {
 export type EntryArgs = PlanArgs & {
   singles_rank?: number; // typed rankings: ask about any player instead of the saved profile
   doubles_rank?: number;
-  sort?: 'date' | 'value';
+  sort?: 'date' | 'value' | 'deadline';
+  show?: Show;
   top?: number;
 };
 
@@ -351,7 +353,7 @@ export async function entryCheck(args: EntryArgs) {
         : ev.pMain >= 0.75 ? 'likely main draw' : either >= 0.75 ? 'likely at least qualifying' : either >= 0.35 ? 'borderline' : 'unlikely',
       main_draw_pct: e.inputs.singlesMain ? pctOf(ev.pMain) : null,
       qualifying_pct: e.inputs.singlesQual ? pctOf(ev.pQual) : null,
-      against_last_season: !lastMain && !lastQual ? 'no data'
+      against_latest_cut: !lastMain && !lastQual ? 'no data'
         : lastMain && rk.rankS <= lastMain.cut ? `would have made main draw (${lastMain.year})`
           : lastQual && rk.rankS <= lastQual.cut ? `would have made qualifying (${lastQual.year})` : `would not have got in (${(lastQual ?? lastMain)!.year})`,
       expected_points: round(ev.eSingles),
@@ -362,7 +364,7 @@ export async function entryCheck(args: EntryArgs) {
       team_ranking: team,
       verdict: !e.inputs.doublesMain ? 'no cut on record' : ev.pDoubles >= 0.75 ? 'likely in' : ev.pDoubles >= 0.35 ? 'borderline' : 'unlikely',
       entry_pct: e.inputs.doublesMain ? pctOf(ev.pDoubles) : null,
-      against_last_season: !lastDbl ? 'no data' : team <= lastDbl.cut ? `would have got in (${lastDbl.year})` : `would not have got in (${lastDbl.year})`,
+      against_latest_cut: !lastDbl ? 'no data' : team <= lastDbl.cut ? `would have got in (${lastDbl.year})` : `would not have got in (${lastDbl.year})`,
       expected_points: round(ev.eDoubles),
     };
     const home = a.home ?? (profile ? DEFAULT_HOME : null);
@@ -374,13 +376,18 @@ export async function entryCheck(args: EntryArgs) {
         singles, doubles,
         cuts_by_season: e.history,
         entry_deadlines: e.deadlines.map((d) => ({ draw: d.draw, date: d.date, time: d.time, ...(d.date < today ? { passed: true } : {}) })),
+        next_deadline: nextDeadline(e.deadlines, today),
         ...(home && e.located ? { distance_from_home_km: Math.round(haversineKm(home.lat, home.lon, e.lat, e.lon)) } : {}),
         page_url: e.url,
       },
     };
   });
-  if (a.sort === 'value') rows.sort((x, y) => y.value - x.value);
-  else rows.sort((x, y) => x.row.week_of.localeCompare(y.row.week_of) || x.row.name.localeCompare(y.row.name));
+  let shown = rows.filter((x) => matchesShow(x.row, a.show ?? 'all'));
+  if (a.sort === 'deadline') {
+    // soonest deadline first, and only events that can still be entered
+    shown = shown.filter((x) => x.row.next_deadline).sort((x, y) => x.row.next_deadline!.date.localeCompare(y.row.next_deadline!.date) || x.row.name.localeCompare(y.row.name));
+  } else if (a.sort === 'value') shown.sort((x, y) => y.value - x.value);
+  else shown.sort((x, y) => x.row.week_of.localeCompare(y.row.week_of) || x.row.name.localeCompare(y.row.name));
   const top = a.top ?? 80;
 
   return {
@@ -390,10 +397,12 @@ export async function entryCheck(args: EntryArgs) {
       ? { singles: args.singles_rank ?? 'not given', doubles: args.doubles_rank ?? 'not given', partner_best: args.partner_rank ?? 'same as the player' }
       : { from: `${profile!.player}'s profile (${profile!.fetched}), projected to each entry date as points expire`, partner_best: a.partner_rank ?? 'same as the player' },
     how_to_read:
-      'cuts_by_season are real cuts (lower number = harder to get in): singles_main, singles_qualifying, doubles (combined team ranking). The percentages are the chance this season, judged from those seasons and how much they varied. against_last_season is a plain fact about the latest season on record. Neither is a guarantee. Doubles team ranking = each player\'s best ranking (singles or doubles) added together. No cut predictions are used.',
-    events_total: rows.length,
-    ...(rows.length > top ? { truncated: `showing ${top} of ${rows.length}; narrow the dates or levels` } : {}),
-    events: rows.slice(0, top).map((x) => x.row),
+      'cuts_by_season are real cuts (lower number = harder to get in): singles_main, singles_qualifying, doubles (combined team ranking). The percentages are the chance this season, judged from those seasons and how much they varied. against_latest_cut is a plain fact: would this ranking have made the latest real cut on record (for an event already played this season, that is the real cut from this season)? Neither is a guarantee. Doubles team ranking = each player\'s best ranking (singles or doubles) added together. No cut predictions are used.',
+    sort: a.sort ?? 'date',
+    events_total: shown.length,
+    ...((a.show ?? 'all') !== 'all' ? { filter: a.show, events_before_filter: rows.length } : {}),
+    ...(shown.length > top ? { truncated: `showing ${top} of ${shown.length}; narrow the dates or levels` } : {}),
+    events: shown.slice(0, top).map((x) => x.row),
     projected_events: stats.projectedFromLastYear,
   };
 }

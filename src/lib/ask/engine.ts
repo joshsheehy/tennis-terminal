@@ -9,7 +9,9 @@ export type AskUsage = { input: number; output: number; cacheRead: number; cache
 
 export type AskEvent =
   | { type: 'text'; text: string }
-  | { type: 'tool'; id: string; name: string; label: string; status: 'running' | 'done' | 'error'; ms?: number }
+  | { type: 'tool'; id: string; name: string; label: string; status: 'running' | 'done' | 'error'; ms?: number; input?: unknown }
+  /** The raw result of a tool the screen can draw as a table or card. */
+  | { type: 'data'; tool: string; data: unknown }
   | { type: 'done'; usage: AskUsage; rounds: number; tools: string[] }
   | { type: 'error'; message: string };
 
@@ -32,6 +34,9 @@ const TOOL_LABEL: Record<string, string> = {
   plan_year: 'Building your plan (takes a few seconds)',
 };
 export const toolLabel = (name: string) => TOOL_LABEL[name] ?? 'Looking that up';
+
+/** Tools whose result the screen draws as a card, so the answer shows a real table instead of paragraphs. */
+export const CARD_TOOLS = new Set(['my_profile', 'entry_check', 'plan_year']);
 
 export const MAX_TOOL_RESULT_CHARS = 60_000;
 export const MAX_ROUNDS = 6;
@@ -81,10 +86,17 @@ export async function runAsk(opts: {
     const results = await Promise.all(
       calls.map(async (call): Promise<Anthropic.ToolResultBlockParam> => {
         used.push(call.name);
-        onEvent({ type: 'tool', id: call.id, name: call.name, label: toolLabel(call.name), status: 'running' });
+        onEvent({ type: 'tool', id: call.id, name: call.name, label: toolLabel(call.name), status: 'running', input: call.input });
         const t0 = Date.now();
         const result = await runTool(call.name, call.input);
         onEvent({ type: 'tool', id: call.id, name: call.name, label: toolLabel(call.name), status: result.ok ? 'done' : 'error', ms: Date.now() - t0 });
+        if (result.ok && CARD_TOOLS.has(call.name)) {
+          try {
+            onEvent({ type: 'data', tool: call.name, data: JSON.parse(result.text) });
+          } catch {
+            /* the model still gets the text; just no card */
+          }
+        }
         return { type: 'tool_result', tool_use_id: call.id, content: clip(result.text), ...(result.ok ? {} : { is_error: true }) };
       })
     );

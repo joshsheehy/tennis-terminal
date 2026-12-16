@@ -48,6 +48,23 @@ describe('runAsk', () => {
     expect(JSON.stringify(second[2])).toContain('{\\"events\\":[]}');
   });
 
+  it('sends the raw result of a table tool to the screen, with the inputs of each lookup', async () => {
+    vi.mocked(runTool).mockResolvedValue({ ok: true, text: '{"events":[{"name":"X"}]}' });
+    const { events } = await run([toolCall(), answer('ok')]);
+    expect(events.find((e) => e.type === 'data')).toEqual({ type: 'data', tool: 'entry_check', data: { events: [{ name: 'X' }] } });
+    expect(events.find((e) => e.type === 'tool' && e.status === 'running')).toMatchObject({ input: { from: '2027-01-01' } });
+  });
+
+  it('does not send a card for a tool that has none, or for a failed lookup', async () => {
+    vi.mocked(runTool).mockResolvedValue({ ok: false, text: 'Error: nope' });
+    const failed = await run([toolCall(), answer('sorry')]);
+    expect(failed.events.some((e) => e.type === 'data')).toBe(false);
+
+    vi.mocked(runTool).mockResolvedValue({ ok: true, text: '{}' });
+    const other = await run([reply([{ type: 'tool_use', id: 't9', name: 'cuts_by_level', input: {} }], 'tool_use'), answer('ok')]);
+    expect(other.events.some((e) => e.type === 'data')).toBe(false);
+  });
+
   it('tells the model when a tool failed, so it can recover or say so', async () => {
     vi.mocked(runTool).mockResolvedValue({ ok: false, text: 'Error: bad input' });
     const { events, seen } = await run([toolCall(), answer('Sorry.')]);

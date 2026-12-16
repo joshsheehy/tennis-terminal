@@ -17,6 +17,12 @@ season. Claude decides which tools to call; the tools read TennisCuts data; Clau
 | `access.ts` | Off unless `ASK_ACCESS_CODE` is set; per-hour and daily limits |
 | `log.ts` | Every question, tools used and tokens, to `.ask-logs/` (git-ignored) |
 | `lookup.ts`, `planner.ts`, `model.ts`, `points.ts` | The data lookups, entry odds, points book and season optimizer |
+| `entry-filter.ts` | "Only the main draws I would have made", and the days left on a deadline |
+| `../../components/ask/` | The screen: `AskChat` (blank start, ☰ menu, follow-ups), `AskCards` (tables drawn from tool data), `menu.ts` (the topics and their options) |
+
+**The screen draws the tables.** For my_profile, entry_check and plan_year the engine sends the raw result to the page
+(`data` event) and the page draws a table card. The AI only adds a few sentences, so numbers are never retyped and a
+table is always a table. **Follow-ups** work because the page sends the earlier answers plus which lookups ran.
 
 ## Run it for a phone test
 

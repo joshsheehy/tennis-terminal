@@ -4,18 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import styles from './AskChat.module.css';
+import { AskCard } from './AskCards';
+import { MENU, type MenuOption } from './menu';
 
 type ToolState = { id: string; label: string; status: 'running' | 'done' | 'error' };
-type Msg = { id: string; role: 'user' | 'assistant'; text: string; tools: ToolState[]; error?: string; done?: boolean };
-
-const STARTERS = [
-  { title: 'What would I get into?', sub: 'The next two months, singles and doubles', q: 'Which Challengers over the next two months would I get into?' },
-  { title: 'What am I defending?', sub: 'Points dropping, month by month', q: 'What am I defending?' },
-  { title: 'Plan my season', sub: 'A realistic 2027 schedule', q: 'Plan my 2027 season.' },
-  { title: 'Try any ranking', sub: 'Check events at a ranking you type', q: "I'm ranked 300 in singles. Which Challengers in January would I get into?" },
-  { title: 'How hard is it to get in?', sub: 'Cuts by level and surface', q: 'What was the lowest ATP 250 singles qualifying cut last year?' },
-  { title: 'Partner math', sub: 'Team ranking and entry', q: 'My partner is ranked 150. What can we get into in March?' },
-];
+type Call = { name: string; input: unknown };
+type Card = { tool: string; data: unknown };
+type Msg = { id: string; role: 'user' | 'assistant'; text: string; tools: ToolState[]; calls: Call[]; cards: Card[]; error?: string; done?: boolean };
 
 const CODE_KEY = 'tc_ask_code';
 const NEXT_LINE = /\n*NEXT:[^\n]*$/;
@@ -28,6 +23,15 @@ const followupsOf = (text: string): string[] => {
 };
 const uid = () => Math.random().toString(36).slice(2, 10);
 
+/**
+ * What the AI is told about an earlier answer. Its words, plus which lookups it ran, so a follow-up like "why is that
+ * one unlikely?" can run the same lookup again instead of guessing.
+ */
+function historyText(m: Msg): string {
+  const lookups = m.calls.map((c) => `[lookup: ${c.name} ${JSON.stringify(c.input)}]`).join(' ');
+  return [visibleText(m.text), lookups].filter(Boolean).join('\n\n');
+}
+
 export default function AskChat({ testMode }: { testMode: boolean }) {
   const [code, setCode] = useState<string | null>(null);
   const [codeDraft, setCodeDraft] = useState('');
@@ -35,8 +39,11 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [openCat, setOpenCat] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     try {
@@ -50,20 +57,28 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [msgs]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+
   const patch = useCallback((id: string, fn: (m: Msg) => Msg) => setMsgs((all) => all.map((m) => (m.id === id ? fn(m) : m))), []);
 
   async function send(raw: string) {
     const question = raw.trim();
     if (!question || busy || !code) return;
-    const history = [...msgs.filter((m) => !m.error), { role: 'user' as const, text: question }]
-      .map((m) => ({ role: m.role, content: m.role === 'assistant' ? visibleText(m.text) : m.text }))
+    const history = [...msgs.filter((m) => !m.error), { role: 'user' as const, text: question, calls: [] as Call[], tools: [], cards: [], id: '' }]
+      .map((m) => ({ role: m.role, content: m.role === 'assistant' ? historyText(m as Msg) : m.text }))
       .filter((m) => m.content)
       .slice(-12);
     while (history.length && history[0].role !== 'user') history.shift();
 
-    const userMsg: Msg = { id: uid(), role: 'user', text: question, tools: [] };
+    const userMsg: Msg = { id: uid(), role: 'user', text: question, tools: [], calls: [], cards: [] };
     const botId = uid();
-    setMsgs((all) => [...all, userMsg, { id: botId, role: 'assistant', text: '', tools: [] }]);
+    setMsgs((all) => [...all, userMsg, { id: botId, role: 'assistant', text: '', tools: [], calls: [], cards: [] }]);
     setInput('');
     setBusy(true);
     if (areaRef.current) areaRef.current.style.height = 'auto';
@@ -108,8 +123,13 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
           if (e.type === 'text') patch(botId, (m) => ({ ...m, text: m.text + String(e.text) }));
           else if (e.type === 'tool') {
             const t = { id: String(e.id), label: String(e.label), status: e.status as ToolState['status'] };
-            patch(botId, (m) => ({ ...m, tools: m.tools.some((x) => x.id === t.id) ? m.tools.map((x) => (x.id === t.id ? t : x)) : [...m.tools, t] }));
-          } else if (e.type === 'error') patch(botId, (m) => ({ ...m, error: String(e.message) }));
+            patch(botId, (m) => ({
+              ...m,
+              tools: m.tools.some((x) => x.id === t.id) ? m.tools.map((x) => (x.id === t.id ? t : x)) : [...m.tools, t],
+              calls: e.status === 'running' ? [...m.calls, { name: String(e.name), input: e.input }] : m.calls,
+            }));
+          } else if (e.type === 'data') patch(botId, (m) => ({ ...m, cards: [...m.cards, { tool: String(e.tool), data: e.data }] }));
+          else if (e.type === 'error') patch(botId, (m) => ({ ...m, error: String(e.message) }));
           else if (e.type === 'done') patch(botId, (m) => ({ ...m, done: true }));
         }
       }
@@ -119,6 +139,25 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function pick(option: MenuOption) {
+    setMenuOpen(false);
+    if (!option.edit) {
+      void send(option.question);
+      return;
+    }
+    // Put the question in the box and select the first blank, so the player just types over it.
+    setInput(option.question);
+    setTimeout(() => {
+      const el = areaRef.current;
+      if (!el) return;
+      el.focus();
+      const i = option.question.indexOf('___');
+      if (i >= 0) el.setSelectionRange(i, i + 3);
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    }, 50);
   }
 
   function saveCode() {
@@ -165,26 +204,24 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
   return (
     <main className={styles.page}>
       <header className={styles.head}>
-        <div>
-          <h1 className={styles.title}>Ask</h1>
-          <p className={styles.sub}>Entry cuts, what you would get into, points and your schedule.</p>
-        </div>
+        <button className={styles.menuBtn} onClick={() => setMenuOpen(true)} aria-label="Open the menu of topics" aria-expanded={menuOpen}>
+          <span /> <span /> <span />
+        </button>
+        <h1 className={styles.title}>Ask</h1>
         {msgs.length > 0 ? (
           <button className={styles.ghost} onClick={() => !busy && setMsgs([])} disabled={busy}>
             New chat
           </button>
         ) : null}
       </header>
-      {testMode ? <p className={styles.banner}>Test mode: answers are scripted from real data, not the AI.</p> : null}
+      {testMode ? <p className={styles.banner}>Test mode: scripted answers from real data, not the AI. It only recognises a few kinds of question.</p> : null}
 
       {msgs.length === 0 ? (
-        <section className={styles.starters} aria-label="Things you can ask">
-          {STARTERS.map((s) => (
-            <button key={s.title} className={styles.starter} onClick={() => send(s.q)} disabled={busy}>
-              <strong>{s.title}</strong>
-              <span>{s.sub}</span>
-            </button>
-          ))}
+        <section className={styles.empty}>
+          <p>What do you want to know?</p>
+          <button className={styles.hint} onClick={() => setMenuOpen(true)}>
+            Browse ideas by topic
+          </button>
         </section>
       ) : (
         <section className={styles.thread} aria-live="polite">
@@ -199,6 +236,9 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
                   <div key={t.id} className={`${styles.tool} ${t.status === 'running' ? styles.toolRunning : ''}`}>
                     {t.status === 'running' ? '⏳' : t.status === 'error' ? '⚠️' : '✓'} {t.label}
                   </div>
+                ))}
+                {m.cards.map((c, i) => (
+                  <AskCard key={`${c.tool}-${i}`} tool={c.tool} data={c.data} />
                 ))}
                 {m.text ? (
                   <div className={styles.md}>
@@ -244,7 +284,7 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
         className={styles.composer}
         onSubmit={(e) => {
           e.preventDefault();
-          send(input);
+          void send(input);
         }}
       >
         <textarea
@@ -262,7 +302,7 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
-              send(input);
+              void send(input);
             }
           }}
         />
@@ -270,6 +310,50 @@ export default function AskChat({ testMode }: { testMode: boolean }) {
           Send
         </button>
       </form>
+
+      {menuOpen ? (
+        <div className={styles.overlay} onClick={() => setMenuOpen(false)}>
+          <aside className={styles.drawer} role="dialog" aria-label="Topics" onClick={(e) => e.stopPropagation()}>
+            <div className={styles.drawerHead}>
+              <strong>Ideas</strong>
+              <button ref={closeRef} className={styles.close} onClick={() => setMenuOpen(false)} aria-label="Close menu">
+                ✕
+              </button>
+            </div>
+            <nav className={styles.cats}>
+              {MENU.map((c) => {
+                const open = openCat === c.id;
+                return (
+                  <div key={c.id} className={styles.cat}>
+                    <button className={styles.catBtn} aria-expanded={open} onClick={() => setOpenCat(open ? null : c.id)}>
+                      <span>
+                        <strong>{c.title}</strong>
+                        <small>{c.blurb}</small>
+                      </span>
+                      <i className={open ? styles.chevOpen : styles.chev} aria-hidden>
+                        ›
+                      </i>
+                    </button>
+                    {open ? (
+                      <ul className={styles.opts}>
+                        {c.options.map((o) => (
+                          <li key={o.label}>
+                            <button onClick={() => pick(o)} disabled={busy && !o.edit}>
+                              {o.label}
+                              {o.edit ? <span className={styles.editMark}>edit</span> : null}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </nav>
+            <p className={styles.drawerFoot}>You can also type any question, and ask follow-ups.</p>
+          </aside>
+        </div>
+      ) : null}
     </main>
   );
 }
