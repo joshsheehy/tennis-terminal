@@ -20,7 +20,6 @@ export const MENU: MenuCategory[] = [
     title: 'What I would get into',
     blurb: 'Entries at your ranking',
     options: [
-      { label: 'Next month', question: 'Which events could I get into next month, in singles main draw, singles qualifying and doubles?' },
       { label: 'The next two months', question: 'Which Challengers over the next two months would I get into?' },
       { label: 'Main draws I made this year', question: 'Which Challenger main draws would I have gotten into this year?' },
       { label: 'Try a different ranking', question: "I'm ranked ___ in singles and ___ in doubles. What would I get into over the next two months?", edit: true },

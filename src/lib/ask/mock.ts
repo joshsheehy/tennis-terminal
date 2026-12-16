@@ -30,10 +30,10 @@ function lastUserText(messages: Anthropic.MessageParam[]): string {
 
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const short = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const NEXT = '\n\nNEXT: What am I defending? | Entry deadlines coming up | Which events next month?';
+const NEXT = '\n\nNEXT: What am I defending? | Entry deadlines coming up | Main draws I made this year';
 
-const SCHEDULING = /\bplan\b|schedule|swing|season/i;
-const NO_SCHEDULING = `Season and schedule planning isn't available yet. I can show what you would get into next month, what you are defending, and when entries close.${NEXT}`;
+const SCHEDULING = /\bplan\b|schedule|swing|season|should i play|what to play/i;
+const NO_SCHEDULING = `Season and schedule planning isn't available yet. I can show what you are defending, what you would get into, and when entries close.${NEXT}`;
 
 const EXPLAIN = /based (off|on)|how (does|do|is|are|did)|why\b|explain|what does (this|that)|where (does|do|is|are)|how .* work/i;
 const METHOD = `**How these numbers work**
