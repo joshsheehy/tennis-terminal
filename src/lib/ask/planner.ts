@@ -1,0 +1,596 @@
+// Personal schedule planner: reads a player's points book (data/<player>/), the site's calendar, cuts,
+// past cuts and deadlines, and builds a year that is realistic for a player at that ranking.
+// Singles and doubles are both modelled; most events earn points in both. Import after ./env.ts.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { getScheduleForYear, pool } from '../db';
+import { deadlinesForEdition } from '../entry-deadlines';
+import { mainDrawCut } from '../swing-rank-check';
+import { loadReferenceCutoffs } from '../swings-page-data';
+import { knownTier, tierVerified } from './points';
+import {
+  addDays, bestRank, teamRanking, daysBetween, dataDir, evalEvent, expiryByMonth, haversineKm, loadProfile, mondayOf, pointsAt, rankForPoints, regionOf,
+  simulate, solve, toMs, valuePerPoint, type Cand, type CutBelief, type EventEval, type EventInputs, type NewResult,
+  type PlannedForSim, type Profile, type SolveParams,
+} from './model';
+import { levelMatches, SITE, ymd } from './lookup';
+
+export type Focus = 'balanced' | 'singles' | 'doubles';
+export type Style = 'balanced' | 'low_travel' | 'max_points';
+
+export type PlanArgs = {
+  player?: string;
+  from?: string; // first week to plan, default first Monday of 2027
+  to?: string; // default 2027-12-31
+  levels?: string[]; // default Challenger + ATP tour levels
+  focus?: Focus;
+  style?: Style;
+  max_events?: number;
+  max_run_weeks?: number;
+  max_leg_km?: number; // longest hop between consecutive weeks
+  travel_cost_per_1000km?: number;
+  event_cost?: number;
+  surfaces?: string[]; // e.g. ["Hard","Clay"] (matches indoor variants too)
+  include_countries?: string[];
+  exclude_countries?: string[];
+  max_distance_from_home_km?: number;
+  home?: { lat: number; lon: number; label?: string };
+  partner_rank?: number; // partner's best ranking (singles or doubles); default: same as the player's own
+  today?: string;
+};
+
+const DEFAULT_HOME = { lat: 32.7767, lon: -96.797, label: 'Dallas, TX (assumed home base)' };
+const TOUR_LEVELS = ['Challenger', 'ATP 250', 'ATP 500', 'ATP 1000'];
+/**
+ * ATP-tour events only make sense for a player near direct-entry range (their expected points come from players who
+ * got in at a much better ranking), so by default they are left out unless singles <= 300 or doubles <= 120.
+ */
+function defaultLevelsFor(a: PlanArgs): string[] {
+  try {
+    const p = loadProfile(a.player ?? 'josh');
+    return p.singles.rank <= 300 || p.doubles.rank <= 120 ? TOUR_LEVELS : ['Challenger'];
+  } catch {
+    return ['Challenger'];
+  }
+}
+// Costs are in "points": a Challenger doubles event is worth about 15-20 points at this level, so a
+// 1,000 km flight at 2.0 is roughly an eighth of an event's value, and changing continent costs about half an event.
+const PRESETS: Record<Style, { travel: number; event: number; leg: number; afterRest: number; region: number; away: number; runBonus: number }> = {
+  balanced: { travel: 2.0, event: 3, leg: 5500, afterRest: 9000, region: 8, away: 3, runBonus: 0 },
+  low_travel: { travel: 4.0, event: 4, leg: 3500, afterRest: 6500, region: 18, away: 5, runBonus: -1 },
+  max_points: { travel: 0.8, event: 1.5, leg: 9000, afterRest: 15000, region: 3, away: 1, runBonus: 1 },
+};
+
+// ------------------------------------------------------------------ benchmark (2025, by ranking band)
+type Band = { band: string; players: number; events_median: number; events_p25: number; events_p75: number; longest_consecutive_run_median: number; longest_consecutive_run_p75: number };
+function benchmarkFor(tour: 'singles' | 'doubles', rank: number): Band | null {
+  const file = path.join(dataDir, 'benchmark_2025.json');
+  if (!fs.existsSync(file)) return null;
+  const b = JSON.parse(fs.readFileSync(file, 'utf8')) as { singles_by_rank_band: Band[]; doubles_by_rank_band: Band[] };
+  const list = tour === 'singles' ? b.singles_by_rank_band : b.doubles_by_rank_band;
+  const hit = list.find((x) => {
+    const [lo, hi] = x.band.split('-').map(Number);
+    return rank >= lo && rank <= hi;
+  });
+  return hit ?? (rank < Number(list[0].band.split('-')[0]) ? list[0] : list[list.length - 1]);
+}
+
+// ------------------------------------------------------------------ events
+type PlanEvent = {
+  id: number;
+  slug: string;
+  name: string;
+  city: string;
+  country: string | null;
+  level: string;
+  surface: string;
+  indoor: boolean | null;
+  start: string;
+  monday: string;
+  weekIdx: number;
+  lat: number;
+  lon: number;
+  inputs: EventInputs;
+  refYear: number | null;
+  deadlines: { draw: string; date: string; time: string; atIso: string }[];
+  url: string;
+  /** true = next season's calendar isn't published yet; this is last season's event moved 52 weeks. */
+  projected: boolean;
+  region: string;
+  /** Real cuts by season. */
+  history: Record<number, SeasonCuts>;
+  /** false when the tournament has no coordinates (lookups only; the planner needs them). */
+  located: boolean;
+};
+
+const fromReference = (cut: number | null | undefined, year: number | null, open?: boolean): CutBelief | null =>
+  open ? { mean: 99999, sd: 1, open: true, source: `${year ?? 'last'}: draw not full` } : cut != null ? { mean: cut, sd: Math.max(10, cut * 0.18), source: `${year} cut ${cut}` } : null;
+
+type SeasonCuts = { singles_main?: number; singles_qualifying?: number; doubles?: number };
+type CutHistory = { sm: number[]; sq: number[]; dm: number[]; years: number[]; byYear: Record<number, SeasonCuts> };
+
+/** Last three seasons of cuts per tournament, for a steadier belief than last year alone. */
+async function loadCutHistory(slugs: string[], y1: number): Promise<Map<string, CutHistory>> {
+  const out = new Map<string, CutHistory>();
+  if (!slugs.length) return out;
+  const { rows } = await pool.query(
+    `select t.slug, te.year, cs.event_type, cs.draw_type,
+            cs.last_direct_acceptance_rank as direct, cs.last_alternate_rank as alt, cs.challenger_doubles_advanced_cut_rank as adv
+       from cutoff_snapshots cs
+       join tournament_editions te on te.id = cs.tournament_edition_id
+       join tournaments t on t.id = te.tournament_id
+      where t.slug = any($1::text[]) and te.status = 'held' and te.year between $2 and $3
+      order by te.year`,
+    [slugs, y1 - 3, y1 - 1]
+  );
+  for (const r of rows) {
+    const h: CutHistory = out.get(r.slug) ?? { sm: [], sq: [], dm: [], years: [], byYear: {} };
+    const season = (h.byYear[r.year] ??= {});
+    if (r.event_type === 'singles' && r.draw_type === 'main') {
+      const v = Math.max(r.direct ?? 0, r.alt ?? 0);
+      if (v > 0) { h.sm.push(v); h.years.push(r.year); season.singles_main = v; }
+    } else if (r.event_type === 'singles' && r.draw_type === 'qualifying' && r.direct != null) {
+      h.sq.push(r.direct);
+      season.singles_qualifying = r.direct;
+    }
+    else if (r.event_type === 'doubles' && r.draw_type === 'main') {
+      const v = r.adv ?? r.direct;
+      if (v != null) { h.dm.push(v); season.doubles = v; }
+    }
+    out.set(r.slug, h);
+  }
+  return out;
+}
+
+/** Median of past cuts; the spread between seasons is the uncertainty (at least 18%, at most 50% of the median). */
+function fromHistory(values: number[]): CutBelief | null {
+  if (values.length < 2) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const mean = s.length % 2 ? s[(s.length - 1) / 2] : Math.round((s[s.length / 2 - 1] + s[s.length / 2]) / 2);
+  const sd = Math.min(0.5 * mean, Math.max(0.18 * mean, (s[s.length - 1] - s[0]) / 2));
+  return { mean, sd, source: `median of last ${s.length} seasons' cuts (${values.join(', ')})` };
+}
+
+type LoadStats = { considered: number; projectedFromLastYear: number; noCutData: number; noCoordinates: number; unknownLevel: number; deadlinePassed: number; filteredOut: number };
+
+async function loadEvents(a: Required<Pick<PlanArgs, 'from' | 'to' | 'today'>> & PlanArgs, weeks: string[], lookup = false): Promise<{ events: PlanEvent[]; stats: LoadStats }> {
+  const stats: LoadStats = { considered: 0, projectedFromLastYear: 0, noCutData: 0, noCoordinates: 0, unknownLevel: 0, deadlinePassed: 0, filteredOut: 0 };
+  const y0 = Number(a.from.slice(0, 4));
+  const y1 = Number(a.to.slice(0, 4));
+  const levels = a.levels?.length ? a.levels : defaultLevelsFor(a);
+  const home = a.home ?? DEFAULT_HOME;
+
+  type Row = Awaited<ReturnType<typeof getScheduleForYear>>[number];
+  type Src = { r: Row; start: string; projected: boolean; refYear: number };
+  const src: Src[] = [];
+  const refsByYear = new Map<number, Awaited<ReturnType<typeof loadReferenceCutoffs>>>();
+  for (let y = y0; y <= y1; y++) {
+    refsByYear.set(y, await loadReferenceCutoffs(y));
+    for (const r of await getScheduleForYear(y)) {
+      const d = ymd(r.start_date);
+      if (d >= a.from && d <= a.to && levelMatches(r.level, levels)) src.push({ r, start: d, projected: false, refYear: y });
+    }
+  }
+
+  // The next season's calendar is published in stages (Challengers especially), but tournaments come back in
+  // the same week every year. Where 2027 isn't published yet, use last season's event 52 weeks later and say so.
+  const isCh = (lvl: string) => lvl.toLowerCase().startsWith('challenger');
+  const lastPublishedCh = src.filter((s) => isCh(s.r.level)).reduce((m, s) => (s.start > m ? s.start : m), '');
+  const have = new Set(src.map((s) => s.r.slug));
+  const prev = y1 - 1;
+  refsByYear.set(prev, refsByYear.get(prev) ?? (await loadReferenceCutoffs(prev)));
+  for (const r of await getScheduleForYear(prev)) {
+    if (!levelMatches(r.level, levels) || have.has(r.slug)) continue;
+    const shifted = addDays(ymd(r.start_date), 364);
+    if (shifted < a.from || shifted > a.to || Number(shifted.slice(0, 4)) !== y1) continue;
+    if (shifted <= a.today) continue; // the past is history, never projected
+    if (isCh(r.level) && shifted <= lastPublishedCh) continue; // inside the published part of the calendar: trust it as is
+    src.push({ r, start: shifted, projected: true, refYear: prev });
+    have.add(r.slug);
+  }
+
+  const slugs = [...new Set(src.map((s) => s.r.slug))];
+  const { rows: geo } = await pool.query('select slug, latitude, longitude from tournaments where slug = any($1::text[])', [slugs]);
+  const coord = new Map<string, { lat: number; lon: number }>(geo.filter((g) => g.latitude != null && g.longitude != null).map((g) => [g.slug, { lat: Number(g.latitude), lon: Number(g.longitude) }]));
+  const history = await loadCutHistory(slugs, y1);
+
+  const events: PlanEvent[] = [];
+  for (const s of src) {
+    const r = s.r;
+    stats.considered++;
+    if (s.projected) stats.projectedFromLastYear++;
+    if (!knownTier(r.level) && !lookup) { stats.unknownLevel++; continue; }
+    const found = coord.get(r.slug);
+    if (!found && !lookup) { stats.noCoordinates++; continue; }
+    const c = found ?? { lat: 0, lon: 0 };
+    const start = s.start;
+    const monday = mondayOf(start);
+    const weekIdx = weeks.indexOf(monday);
+    if (weekIdx < 0) continue;
+
+    if (a.surfaces?.length && !a.surfaces.some((s) => r.surface.toLowerCase().includes(s.toLowerCase()))) { stats.filteredOut++; continue; }
+    if (a.include_countries?.length && !a.include_countries.some((x) => (r.country ?? '').toLowerCase() === x.toLowerCase())) { stats.filteredOut++; continue; }
+    if (a.exclude_countries?.some((x) => (r.country ?? '').toLowerCase() === x.toLowerCase())) { stats.filteredOut++; continue; }
+    if (a.max_distance_from_home_km != null && found && haversineKm(home.lat, home.lon, c.lat, c.lon) > a.max_distance_from_home_km) { stats.filteredOut++; continue; }
+
+    const ref = refsByYear.get(s.refYear)?.[r.slug];
+    const sRef = ref?.singles;
+    const dRef = ref?.doubles;
+    const h = history.get(r.slug);
+    // Real past cuts only (no predictions): a draw that was not full last time > the median of recent seasons > last year alone
+    const inputs: EventInputs = {
+      tier: r.level,
+      singlesMain: (sRef?.mainOpen ? fromReference(null, sRef.fromYear, true) : fromHistory(h?.sm ?? [])) ?? (sRef ? fromReference(mainDrawCut(sRef), sRef.fromYear) : null),
+      singlesQual: (sRef?.qualOpen ? fromReference(null, sRef.fromYear, true) : fromHistory(h?.sq ?? [])) ?? (sRef ? fromReference(sRef.qualCut, sRef.fromYear) : null),
+      doublesMain: (dRef?.mainOpen ? fromReference(null, dRef.fromYear, true) : fromHistory(h?.dm ?? [])) ?? (dRef ? fromReference(dRef.mainCut ?? dRef.mainAlt, dRef.fromYear) : null),
+    };
+    if (!inputs.singlesMain && !inputs.singlesQual && !inputs.doublesMain && !lookup) { stats.noCutData++; continue; }
+
+    const deadlines = deadlinesForEdition(s.projected ? { ...r, start_date: s.start } : r).map((d) => ({ draw: d.kindLabel, date: d.deadlineDate, time: d.timeNote, atIso: d.deadlineAtIso }));
+    // an event whose first entry deadline is already behind us cannot be entered
+    if (!lookup && deadlines.length && deadlines.every((d) => d.date < a.today)) { stats.deadlinePassed++; continue; }
+
+    events.push({
+      id: events.length, slug: r.slug, name: r.name, city: r.city, country: r.country, level: r.level, surface: r.surface, indoor: r.indoor,
+      start, monday, weekIdx, lat: c.lat, lon: c.lon, inputs, refYear: sRef?.fromYear ?? dRef?.fromYear ?? null, deadlines,
+      url: s.projected ? `${SITE}/tournaments/${r.slug}` : `${SITE}/tournaments/${r.slug}?year=${r.year}`,
+      projected: s.projected,
+      region: regionOf(r.country, c.lat, c.lon),
+      history: h?.byYear ?? {},
+      located: Boolean(found),
+    });
+  }
+  return { events, stats };
+}
+
+// ------------------------------------------------------------------ shared setup
+function setup(a: PlanArgs) {
+  const today = a.today ?? new Date().toISOString().slice(0, 10);
+  const from = a.from ?? '2027-01-04';
+  const to = a.to ?? '2027-12-31';
+  const profile = loadProfile(a.player ?? 'josh');
+  const weeks: string[] = [];
+  for (let w = mondayOf(from); w <= to; w = addDays(w, 7)) weeks.push(w);
+  return { today, from, to, profile, weeks };
+}
+
+function focusWeights(profile: Profile, focus: Focus, atDate: string) {
+  const vS = valuePerPoint('singles', pointsAt(profile.singles, atDate));
+  const vD = valuePerPoint('doubles', pointsAt(profile.doubles, atDate));
+  let wS = vS > 0 && vD > 0 ? Math.min(4, Math.max(0.25, vS / vD)) : 1;
+  let wD = 1;
+  if (focus === 'singles') { wS *= 2; wD *= 0.5; }
+  if (focus === 'doubles') { wS *= 0.5; wD *= 2; }
+  return { wS, wD, vS, vD };
+}
+
+type Ranks = { rankS: number | null; rankD: number | null; ptsS: number; ptsD: number };
+function ranksOn(profile: Profile, date: string, newS: NewResult[], newD: NewResult[]): Ranks {
+  const ptsS = pointsAt(profile.singles, date, newS);
+  const ptsD = pointsAt(profile.doubles, date, newD);
+  return { rankS: rankForPoints('singles', ptsS), rankD: rankForPoints('doubles', ptsD), ptsS, ptsD };
+}
+
+function evaluateAll(events: PlanEvent[], profile: Profile, newS: NewResult[], newD: NewResult[], partner: number | undefined) {
+  return events.map((e) => {
+    const entry = addDays(e.monday, -21); // entry ranking list: about three weeks before the event
+    const rk = ranksOn(profile, entry, newS, newD);
+    const partnerRank = partner ?? bestRank(rk.rankS, rk.rankD);
+    return { e, rk, ev: evalEvent(e.inputs, rk.rankS, rk.rankD, partnerRank), partnerRank };
+  });
+}
+
+// ------------------------------------------------------------------ entry_check
+/** Home base and usual partner come from the player's profile unless the request overrides them. */
+function withProfileDefaults<T extends PlanArgs>(a: T): T {
+  try {
+    const p = loadProfile(a.player ?? 'josh');
+    return { ...a, home: a.home ?? p.home, partner_rank: a.partner_rank ?? p.partner_doubles_rank };
+  } catch {
+    return a;
+  }
+}
+
+export type EntryArgs = PlanArgs & {
+  singles_rank?: number; // typed rankings: ask about any player instead of the saved profile
+  doubles_rank?: number;
+  sort?: 'date' | 'value';
+  top?: number;
+};
+
+const pctOf = (p: number) => Math.round(p * 100);
+
+/** The last season with a number for this draw. */
+function lastSeason(history: Record<number, SeasonCuts>, key: keyof SeasonCuts): { year: number; cut: number } | null {
+  const years = Object.keys(history).map(Number).sort((x, y) => y - x);
+  for (const y of years) {
+    const v = history[y][key];
+    if (v != null) return { year: y, cut: v };
+  }
+  return null;
+}
+
+/**
+ * THE answer to "what would I get into": calendar, deadlines, the last three seasons of real cuts and, for a
+ * ranking, the chances in singles and doubles. One call covers a whole window.
+ */
+export async function entryCheck(args: EntryArgs) {
+  const typed = args.singles_rank != null || args.doubles_rank != null;
+  // typed rankings may be someone else's, so the saved player's partner does not carry over
+  const a = typed ? args : withProfileDefaults(args);
+  const today = a.today ?? new Date().toISOString().slice(0, 10);
+  const from = a.from ?? today;
+  const to = a.to ?? addDays(from, 84);
+  const profile = typed ? null : loadProfile(a.player ?? 'josh');
+  const weeks: string[] = [];
+  for (let w = mondayOf(from); w <= to; w = addDays(w, 7)) weeks.push(w);
+  const levels = a.levels?.length
+    ? a.levels
+    : typed
+      ? (args.singles_rank ?? 9999) <= 300 || (args.doubles_rank ?? 9999) <= 120 ? TOUR_LEVELS : ['Challenger']
+      : defaultLevelsFor(a);
+  const { events, stats } = await loadEvents({ ...a, levels, from, to, today }, weeks, true);
+  const weights = profile ? focusWeights(profile, a.focus ?? 'balanced', from > today ? from : today) : { wS: 1, wD: 1 };
+
+  const rows = events.map((e) => {
+    const rk = profile
+      ? ranksOn(profile, addDays(e.monday, -21) > today ? addDays(e.monday, -21) : today, [], [])
+      : { rankS: args.singles_rank ?? null, rankD: args.doubles_rank ?? null, ptsS: 0, ptsD: 0 };
+    const partner = a.partner_rank ?? bestRank(rk.rankS, rk.rankD);
+    const ev = evalEvent(e.inputs, rk.rankS, rk.rankD, partner);
+    const team = teamRanking(rk.rankS, rk.rankD, partner);
+    const lastMain = lastSeason(e.history, 'singles_main');
+    const lastQual = lastSeason(e.history, 'singles_qualifying');
+    const lastDbl = lastSeason(e.history, 'doubles');
+    const either = ev.pMain + ev.pQual;
+
+    const singles = rk.rankS == null ? null : {
+      your_rank: rk.rankS,
+      verdict: !e.inputs.singlesMain && !e.inputs.singlesQual ? 'no cut on record'
+        : ev.pMain >= 0.75 ? 'likely main draw' : either >= 0.75 ? 'likely at least qualifying' : either >= 0.35 ? 'borderline' : 'unlikely',
+      main_draw_pct: e.inputs.singlesMain ? pctOf(ev.pMain) : null,
+      qualifying_pct: e.inputs.singlesQual ? pctOf(ev.pQual) : null,
+      against_last_season: !lastMain && !lastQual ? 'no data'
+        : lastMain && rk.rankS <= lastMain.cut ? `would have made main draw (${lastMain.year})`
+          : lastQual && rk.rankS <= lastQual.cut ? `would have made qualifying (${lastQual.year})` : `would not have got in (${(lastQual ?? lastMain)!.year})`,
+      expected_points: round(ev.eSingles),
+    };
+    const doubles = team == null ? null : {
+      your_best_rank: bestRank(rk.rankS, rk.rankD),
+      partner_best_rank: partner,
+      team_ranking: team,
+      verdict: !e.inputs.doublesMain ? 'no cut on record' : ev.pDoubles >= 0.75 ? 'likely in' : ev.pDoubles >= 0.35 ? 'borderline' : 'unlikely',
+      entry_pct: e.inputs.doublesMain ? pctOf(ev.pDoubles) : null,
+      against_last_season: !lastDbl ? 'no data' : team <= lastDbl.cut ? `would have got in (${lastDbl.year})` : `would not have got in (${lastDbl.year})`,
+      expected_points: round(ev.eDoubles),
+    };
+    const home = a.home ?? (profile ? DEFAULT_HOME : null);
+    return {
+      value: weights.wS * (singles ? ev.eSingles : 0) + weights.wD * ev.eDoubles,
+      row: {
+        week_of: e.monday, name: e.name, city: e.city, country: e.country, level: e.level, surface: e.surface, indoor: e.indoor,
+        calendar: e.projected ? 'projected from last season (dates not published yet)' : 'published',
+        singles, doubles,
+        cuts_by_season: e.history,
+        entry_deadlines: e.deadlines.map((d) => ({ draw: d.draw, date: d.date, time: d.time, ...(d.date < today ? { passed: true } : {}) })),
+        ...(home && e.located ? { distance_from_home_km: Math.round(haversineKm(home.lat, home.lon, e.lat, e.lon)) } : {}),
+        page_url: e.url,
+      },
+    };
+  });
+  if (a.sort === 'value') rows.sort((x, y) => y.value - x.value);
+  else rows.sort((x, y) => x.row.week_of.localeCompare(y.row.week_of) || x.row.name.localeCompare(y.row.name));
+  const top = a.top ?? 80;
+
+  return {
+    window: `${from} to ${to}`,
+    levels,
+    rankings_used: typed
+      ? { singles: args.singles_rank ?? 'not given', doubles: args.doubles_rank ?? 'not given', partner_best: args.partner_rank ?? 'same as the player' }
+      : { from: `${profile!.player}'s profile (${profile!.fetched}), projected to each entry date as points expire`, partner_best: a.partner_rank ?? 'same as the player' },
+    how_to_read:
+      'cuts_by_season are real cuts (lower number = harder to get in): singles_main, singles_qualifying, doubles (combined team ranking). The percentages are the chance this season, judged from those seasons and how much they varied. against_last_season is a plain fact about the latest season on record. Neither is a guarantee. Doubles team ranking = each player\'s best ranking (singles or doubles) added together. No cut predictions are used.',
+    events_total: rows.length,
+    ...(rows.length > top ? { truncated: `showing ${top} of ${rows.length}; narrow the dates or levels` } : {}),
+    events: rows.slice(0, top).map((x) => x.row),
+    projected_events: stats.projectedFromLastYear,
+  };
+}
+
+const round = (x: number, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
+const pct = (p: number) => Math.round(p * 100);
+
+function describe(e: PlanEvent, rk: Ranks, ev: EventEval, partnerRank: number | null, value: number) {
+  return {
+    week_of: e.monday, name: e.name, city: e.city, country: e.country, level: e.level, surface: e.surface, indoor: e.indoor,
+    calendar: e.projected ? 'projected from the 2026 edition (2027 dates not published yet)' : 'published',
+    singles: {
+      your_rank_at_entry: rk.rankS, main_draw_pct: pct(ev.pMain), qualifying_pct: pct(ev.pQual), expected_points: round(ev.eSingles),
+      cut_basis: { main: e.inputs.singlesMain?.source ?? null, qualifying: e.inputs.singlesQual?.source ?? null },
+    },
+    doubles: {
+      your_rank_at_entry: rk.rankD, team_ranking: teamRanking(rk.rankS, rk.rankD, partnerRank), entry_pct: pct(ev.pDoubles),
+      expected_points: round(ev.eDoubles), cut_basis: e.inputs.doublesMain?.source ?? null,
+    },
+    weighted_value: round(value),
+    entry_deadlines: e.deadlines.map((d) => ({ draw: d.draw, date: d.date, time: d.time })),
+    page_url: e.url,
+  };
+}
+
+// ------------------------------------------------------------------ my_profile
+export async function myProfile(a: { player?: string; today?: string }) {
+  const profile = loadProfile(a.player ?? 'josh');
+  const today = a.today ?? new Date().toISOString().slice(0, 10);
+  const horizonEnd = addDays(today, 371);
+  const section = (tour: 'singles' | 'doubles') => {
+    const tp = profile[tour];
+    const bench = benchmarkFor(tour, tp.rank);
+    const expiring = expiryByMonth(tp, today, horizonEnd);
+    let running = tp.points;
+    return {
+      rank: tp.rank, points: tp.points, career_high: tp.career_high_rank ? `${tp.career_high_rank} (${tp.career_high_date ?? ''})` : null,
+      counting_results: tp.countable.filter((r) => r.points > 0).length,
+      points_book: [...tp.countable, ...tp.non_countable].filter((r) => r.points > 0).sort((x, y) => x.drop_date.localeCompare(y.drop_date))
+        .map((r) => ({ result: `${r.event} ${r.round}`, points: r.points, drops: r.drop_date })),
+      expiring_by_month: expiring.map((m) => { running -= m.expiring; return { month: m.month, points_expiring: m.expiring, points_left_if_no_new_results: running, projected_rank_if_no_new_results: rankForPoints(tour, running) }; }),
+      benchmark_2025: bench && {
+        players_in_band: bench.players, ranking_band: bench.band, events_per_year_median: bench.events_median,
+        events_per_year_middle_half: `${bench.events_p25}-${bench.events_p75}`, longest_run_of_weeks_median: bench.longest_consecutive_run_median, longest_run_p75: bench.longest_consecutive_run_p75,
+      },
+    };
+  };
+  return { player: profile.player, data_as_of: profile.fetched, singles: section('singles'), doubles: section('doubles'), note: 'Points drop 53 weeks after the tournament week (the drop dates are ATP\'s). Best 18 results count in each ranking.' };
+}
+
+// ------------------------------------------------------------------ plan_year
+export async function planYear(args: PlanArgs) {
+  const a = withProfileDefaults(args);
+  const { today, from, to, profile, weeks } = setup(a);
+  const style = PRESETS[a.style ?? 'balanced'];
+  const focus = a.focus ?? 'balanced';
+  const home = a.home ?? DEFAULT_HOME;
+  const { events, stats } = await loadEvents({ ...a, from, to, today }, weeks);
+  if (!events.length) return { error: 'No eligible events in that window with cut data.', skipped: stats };
+
+  const w = focusWeights(profile, focus, from);
+  const benchD = benchmarkFor('doubles', profile.doubles.rank);
+  const benchS = benchmarkFor('singles', profile.singles.rank);
+  const bench = focus === 'singles' ? benchS : benchD;
+  // A typical player at this level plays the benchmark median; the 75th percentile is the ceiling, not the goal.
+  const maxEvents = a.max_events ?? Math.ceil(bench?.events_median ?? 21);
+  const maxRun = a.max_run_weeks ?? Math.max(2, (bench?.longest_consecutive_run_p75 ?? 6) + style.runBonus);
+  const params: SolveParams = {
+    weeks: weeks.length, maxRun, maxEvents, maxLegKm: a.max_leg_km ?? style.leg, maxLegAfterRestKm: style.afterRest,
+    travelCostPer1000Km: a.travel_cost_per_1000km ?? style.travel, regionChangeCost: style.region, awayCostPerWeek: style.away, eventCost: a.event_cost ?? style.event,
+    home, homeRegion: regionOf(null, home.lat, home.lon),
+  };
+
+  // The ranking depends on the plan and the plan depends on the ranking, so iterate.
+  let newS: NewResult[] = [];
+  let newD: NewResult[] = [];
+  let chosen: (number | null)[] = [];
+  let sig = '';
+  let evals = evaluateAll(events, profile, newS, newD, a.partner_rank);
+  for (let it = 0; it < 6; it++) {
+    evals = evaluateAll(events, profile, newS, newD, a.partner_rank);
+    const cands: Cand[][] = weeks.map(() => []);
+    for (const x of evals) cands[x.e.weekIdx].push({ id: x.e.id, week: x.e.weekIdx, lat: x.e.lat, lon: x.e.lon, region: x.e.region, value: w.wS * x.ev.eSingles + w.wD * x.ev.eDoubles });
+    const sol = solve(cands, params);
+    chosen = sol.chosen;
+    const next = chosen.filter((c) => c != null).join(',');
+    newS = [];
+    newD = [];
+    for (const id of chosen) {
+      if (id == null) continue;
+      const x = evals[id];
+      const eff = addDays(x.e.monday, 7);
+      newS.push({ date: eff, points: x.ev.eSingles });
+      newD.push({ date: eff, points: x.ev.eDoubles });
+    }
+    if (next === sig) break;
+    sig = next;
+  }
+  evals = evaluateAll(events, profile, newS, newD, a.partner_rank);
+
+  // walk the chosen weeks to get travel legs (home after two rest weeks, as in the optimizer)
+  const picked = chosen.map((id, wi) => (id == null ? null : { wi, x: evals[id] }));
+  let loc = home;
+  let rest = 2;
+  let regionChanges = 0;
+  let lastRegion = params.homeRegion;
+  const regionsVisited: string[] = [];
+  let totalKm = 0;
+  let longestRun = 0;
+  let run = 0;
+  const schedule = [];
+  for (let wi = 0; wi < weeks.length; wi++) {
+    const p = picked[wi];
+    if (!p) { rest = Math.min(2, rest + 1); run = 0; if (rest >= 2) loc = home; continue; }
+    const leg = haversineKm(loc.lat, loc.lon, p.x.e.lat, p.x.e.lon);
+    totalKm += leg;
+    if (p.x.e.region !== lastRegion) regionChanges++;
+    lastRegion = p.x.e.region;
+    regionsVisited.push(p.x.e.region);
+    run += 1;
+    longestRun = Math.max(longestRun, run);
+    rest = 0;
+    schedule.push({ ...describe(p.x.e, p.x.rk, p.x.ev, p.x.partnerRank, w.wS * p.x.ev.eSingles + w.wD * p.x.ev.eDoubles), leg_km_from_previous: Math.round(leg) });
+    loc = { lat: p.x.e.lat, lon: p.x.e.lon };
+  }
+  totalKm = Math.round(totalKm);
+
+  // reporting: expected path and Monte Carlo spread
+  const endDate = weeks[weeks.length - 1];
+  const sim: PlannedForSim[] = picked.filter((p): p is NonNullable<typeof p> => p != null).map((p) => ({
+    date: p.x.e.monday, tier: p.x.e.level, pMain: p.x.ev.pMain, pQual: p.x.ev.pQual, pDoubles: p.x.ev.pDoubles, rankS: p.x.rk.rankS, rankD: p.x.rk.rankD,
+  }));
+  const mc = simulate(sim, profile.singles, profile.doubles, endDate);
+  const quarterEnds = ['03-29', '06-28', '09-27', '12-27'].map((md) => `${from.slice(0, 4)}-${md}`).filter((d) => d >= from && d <= addDays(endDate, 6));
+  const path = quarterEnds.map((d) => {
+    const withPlan = ranksOn(profile, d, newS, newD);
+    const without = ranksOn(profile, d, [], []);
+    return { date: d, singles: { with_plan: withPlan.rankS, if_no_new_results: without.rankS }, doubles: { with_plan: withPlan.rankD, if_no_new_results: without.rankD } };
+  });
+  const now = ranksOn(profile, today, [], []);
+
+  const cautions: string[] = [];
+  const usedTiers = new Set(picked.filter(Boolean).map((p) => p!.x.e.level));
+  for (const t of usedTiers) {
+    if (!tierVerified(t, 'singles') || !tierVerified(t, 'doubles')) cautions.push(`Points for ${t} are approximate (not confirmed against official tables).`);
+  }
+  const lowSample = evals.some((x) => picked.some((p) => p?.x === x) && (x.ev.samples.doubles > 0 && x.ev.samples.doubles < 25));
+  if (lowSample) cautions.push('Some expected-points estimates rest on fewer than 25 comparable 2025 results.');
+  const nProjected = picked.filter((p) => p?.x.e.projected).length;
+  if (nProjected) cautions.push(`${nProjected} of ${schedule.length} planned events are projected from their 2026 dates: the 2027 calendar isn't published for those weeks yet, so dates and even the event could change.`);
+  const noSingles = schedule.filter((s) => s.singles.main_draw_pct + s.singles.qualifying_pct < 20).length;
+
+  return {
+    player: profile.player,
+    style: a.style ?? 'balanced', focus,
+    summary: {
+      window: `${weeks[0]} to ${endDate}`,
+      events_planned: schedule.length,
+      weeks_off: weeks.length - schedule.length,
+      longest_run_of_weeks: longestRun,
+      total_travel_km: totalKm,
+      continent_changes: regionChanges,
+      events_by_continent: regionsVisited.reduce<Record<string, number>>((m, r) => ((m[r] = (m[r] ?? 0) + 1), m), {}),
+      expected_points_held_at_year_end: { singles: round(pointsAt(profile.singles, endDate, newS)), doubles: round(pointsAt(profile.doubles, endDate, newD)) },
+      sum_of_expected_event_points: {
+        singles: round(newS.reduce((s, r) => s + r.points, 0)),
+        doubles: round(newD.reduce((s, r) => s + r.points, 0)),
+        note: 'raw sum over every planned event; only the best 18 results count in each ranking, so use expected_points_held_at_year_end for the ranking',
+      },
+      events_where_singles_is_unlikely: noSingles,
+      year_end_outlook: {
+        singles: { now: { rank: profile.singles.rank, points: profile.singles.points }, ...mc.singles },
+        doubles: { now: { rank: profile.doubles.rank, points: profile.doubles.points }, ...mc.doubles },
+        simulation_runs: mc.runs,
+        reading: 'points/rank at the end of the window: median plus a best-case and worst-case (10th/90th percentile) from simulating the results of the planned events.',
+      },
+      rank_path_by_quarter_end: path,
+      projected_today_after_nothing_changes: { singles: now.rankS, doubles: now.rankD },
+      benchmark_2025: {
+        doubles: benchD && { band: benchD.band, events_per_year_median: benchD.events_median, middle_half: `${benchD.events_p25}-${benchD.events_p75}`, longest_run_median: benchD.longest_consecutive_run_median, longest_run_p75: benchD.longest_consecutive_run_p75 },
+        singles: benchS && { band: benchS.band, events_per_year_median: benchS.events_median, middle_half: `${benchS.events_p25}-${benchS.events_p75}`, longest_run_median: benchS.longest_consecutive_run_median, longest_run_p75: benchS.longest_consecutive_run_p75 },
+      },
+    },
+    settings_used: { max_events: maxEvents, max_consecutive_weeks: maxRun, max_leg_km: params.maxLegKm, max_leg_after_rest_km: params.maxLegAfterRestKm, travel_cost_per_1000km: params.travelCostPer1000Km, continent_change_cost: params.regionChangeCost, cost_per_week_abroad: params.awayCostPerWeek, event_cost: params.eventCost, home: home.label ?? `${home.lat},${home.lon}`, partner_best: a.partner_rank ?? "same ranking as you", singles_point_weight: round(w.wS, 2), doubles_point_weight: round(w.wD, 2) },
+    schedule,
+    candidates_considered: { events_in_window: stats.considered, eligible: events.length, skipped: stats },
+    assumptions: [
+      `Starting position is your ATP points book as of ${profile.fetched}; no new points are assumed before ${weeks[0]} (add results from earlier events if you want them counted).`,
+      'Entry odds compare your projected ranking at the entry list date (about 3 weeks before) with real cuts from recent seasons and how much they varied (no cut predictions are used). Doubles uses combined team ranking.',
+      'Expected points come from what players ranked near you actually scored at that level in 2025 (year-end rank is used as the player\'s level). It is an estimate, not a prediction of any match.',
+      'Rank is projected from points using the 2025 year-end points-to-rank shape; early in a season the real list is thinner or thicker.',
+      'Best 18 results count in each ranking; points drop after 53 weeks.',
+      'Wildcards, protected rankings, special exemptions, injuries and visas are not modelled.',
+      `Rest: after two consecutive weeks off the player is assumed to be home (${home.label ?? 'home base'}).`,
+    ],
+    cautions,
+  };
+}
+
+export { toMs, daysBetween };

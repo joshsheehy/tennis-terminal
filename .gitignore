@@ -47,3 +47,6 @@ monday-audit-state.json
 # Apple signing / push keys — never commit (APNS_PRIVATE_KEY lives in Railway)
 *.p8
 /app dev/
+
+# AI assistant test logs (questions and usage)
+.ask-logs/

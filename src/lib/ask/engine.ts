@@ -1,0 +1,96 @@
+// The conversation loop: send the question to Claude, run any tools it asks for, send the results back,
+// repeat until it answers. Everything the screen needs comes out as events.
+// The model call is injected (StreamTurn) so the loop is tested with a fake model and no API key.
+
+import type Anthropic from '@anthropic-ai/sdk';
+import { runTool, toolDefinitions } from './registry';
+
+export type AskUsage = { input: number; output: number; cacheRead: number; cacheWrite: number };
+
+export type AskEvent =
+  | { type: 'text'; text: string }
+  | { type: 'tool'; id: string; name: string; label: string; status: 'running' | 'done' | 'error'; ms?: number }
+  | { type: 'done'; usage: AskUsage; rounds: number; tools: string[] }
+  | { type: 'error'; message: string };
+
+export type TurnRequest = {
+  system: string;
+  messages: Anthropic.MessageParam[];
+  tools: Anthropic.Tool[];
+  onText: (delta: string) => void;
+};
+export type StreamTurn = (req: TurnRequest) => Promise<Anthropic.Message>;
+
+export type ChatTurn = { role: 'user' | 'assistant'; content: string };
+
+const TOOL_LABEL: Record<string, string> = {
+  search_tournaments: 'Finding the tournament',
+  tournament_cuts: 'Reading its cuts',
+  cuts_by_level: 'Comparing cuts',
+  my_profile: 'Checking your points',
+  entry_check: 'Checking what you would get into',
+  plan_year: 'Building your plan (takes a few seconds)',
+};
+export const toolLabel = (name: string) => TOOL_LABEL[name] ?? 'Looking that up';
+
+export const MAX_TOOL_RESULT_CHARS = 60_000;
+export const MAX_ROUNDS = 6;
+
+function clip(text: string): string {
+  if (text.length <= MAX_TOOL_RESULT_CHARS) return text;
+  return `${text.slice(0, MAX_TOOL_RESULT_CHARS)}\n…[cut off: ${text.length - MAX_TOOL_RESULT_CHARS} more characters. Narrow the dates, levels or number of events and ask again.]`;
+}
+
+export async function runAsk(opts: {
+  system: string;
+  history: ChatTurn[];
+  streamTurn: StreamTurn;
+  onEvent: (e: AskEvent) => void;
+  maxRounds?: number;
+}): Promise<void> {
+  const { system, history, streamTurn, onEvent } = opts;
+  const maxRounds = opts.maxRounds ?? MAX_ROUNDS;
+  const tools = toolDefinitions();
+  const messages: Anthropic.MessageParam[] = history.map((t) => ({ role: t.role, content: t.content }));
+  const usage: AskUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  const used: string[] = [];
+
+  for (let round = 1; round <= maxRounds; round++) {
+    const message = await streamTurn({ system, messages, tools, onText: (text) => onEvent({ type: 'text', text }) });
+    usage.input += message.usage?.input_tokens ?? 0;
+    usage.output += message.usage?.output_tokens ?? 0;
+    usage.cacheRead += message.usage?.cache_read_input_tokens ?? 0;
+    usage.cacheWrite += message.usage?.cache_creation_input_tokens ?? 0;
+
+    const stop = String(message.stop_reason);
+    if (stop === 'refusal') {
+      onEvent({ type: 'error', message: "I can't help with that one." });
+      return;
+    }
+
+    const calls = message.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
+    if (stop === 'max_tokens' && calls.length === 0) {
+      onEvent({ type: 'text', text: '\n\n_(That answer was cut off. Ask me to continue.)_' });
+    }
+    if (calls.length === 0 || stop !== 'tool_use') {
+      onEvent({ type: 'done', usage, rounds: round, tools: used });
+      return;
+    }
+
+    messages.push({ role: 'assistant', content: message.content });
+    const results = await Promise.all(
+      calls.map(async (call): Promise<Anthropic.ToolResultBlockParam> => {
+        used.push(call.name);
+        onEvent({ type: 'tool', id: call.id, name: call.name, label: toolLabel(call.name), status: 'running' });
+        const t0 = Date.now();
+        const result = await runTool(call.name, call.input);
+        onEvent({ type: 'tool', id: call.id, name: call.name, label: toolLabel(call.name), status: result.ok ? 'done' : 'error', ms: Date.now() - t0 });
+        return { type: 'tool_result', tool_use_id: call.id, content: clip(result.text), ...(result.ok ? {} : { is_error: true }) };
+      })
+    );
+    messages.push({ role: 'user', content: results });
+  }
+
+  onEvent({ type: 'text', text: '\n\n_(I stopped after several lookups. Try asking something narrower.)_' });
+  onEvent({ type: 'done', usage, rounds: maxRounds, tools: used });
+}

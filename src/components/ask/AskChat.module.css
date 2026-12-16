@@ -1,0 +1,227 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 16px 0;
+  min-height: calc(100dvh - 120px);
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--text-strong);
+}
+.sub {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.banner {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: var(--surface-tag);
+  border: 1px solid var(--border-tag);
+  border-radius: var(--r-md);
+}
+.ghost {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.starters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 8px 0 20px;
+}
+@media (max-width: 420px) {
+  .starters {
+    grid-template-columns: 1fr;
+  }
+}
+.starter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg, 12px);
+  box-shadow: var(--shadow-1);
+  color: var(--text);
+  cursor: pointer;
+}
+.starter strong {
+  font-size: 15px;
+  color: var(--text-strong);
+}
+.starter span {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+.starter:active {
+  transform: scale(0.99);
+}
+.thread {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+.user {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 10px 14px;
+  background: var(--brand-ink);
+  color: #fff;
+  border-radius: 16px 16px 4px 16px;
+  font-size: 15px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.bot {
+  align-self: stretch;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px 16px 16px 4px;
+  box-shadow: var(--shadow-1);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.tool {
+  font-size: 13px;
+  color: var(--text-muted);
+  padding: 2px 0;
+}
+.toolRunning {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+.md p {
+  margin: 0 0 10px;
+}
+.md p:last-child {
+  margin-bottom: 0;
+}
+.md ul,
+.md ol {
+  margin: 0 0 10px;
+  padding-left: 20px;
+}
+.md a {
+  color: var(--brand-ink);
+  text-decoration: underline;
+}
+.md strong {
+  color: var(--text-strong);
+}
+.tableWrap {
+  overflow-x: auto;
+  margin: 6px 0 10px;
+  -webkit-overflow-scrolling: touch;
+}
+.tableWrap table {
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 100%;
+}
+.tableWrap th,
+.tableWrap td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-table);
+  vertical-align: top;
+}
+.tableWrap th {
+  background: var(--surface-table-head);
+  white-space: nowrap;
+}
+.tableWrap td:first-child {
+  white-space: nowrap; /* dates stay on one line */
+}
+.tableWrap td:nth-child(2) {
+  min-width: 140px; /* event names get room; the table scrolls sideways if the screen is narrow */
+}
+.end {
+  height: 1px;
+  scroll-margin-bottom: 110px; /* keeps the last lines clear of the input bar */
+}
+.followups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.composer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 10px 0 max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, transparent, var(--bg) 18%);
+}
+.input {
+  flex: 1;
+  resize: none;
+  font: inherit;
+  font-size: 16px; /* 16px stops iPhone Safari zooming in on focus */
+  line-height: 1.4;
+  padding: 10px 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  min-height: 44px;
+  max-height: 140px;
+}
+.input:focus {
+  outline: 2px solid var(--brand-ring);
+  border-color: var(--brand-ink);
+}
+.err {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--status-out);
+}
+.gate {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 360px;
+  margin: 12vh auto 0;
+}
+.codeInput {
+  font-size: 16px;
+  padding: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
