@@ -30,7 +30,10 @@ function lastUserText(messages: Anthropic.MessageParam[]): string {
 
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const short = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const NEXT = '\n\nNEXT: Plan my season | What am I defending? | Entry deadlines coming up';
+const NEXT = '\n\nNEXT: What am I defending? | Entry deadlines coming up | Which events next month?';
+
+const SCHEDULING = /\bplan\b|schedule|swing|season/i;
+const NO_SCHEDULING = `Season and schedule planning isn't available yet. I can show what you would get into next month, what you are defending, and when entries close.${NEXT}`;
 
 const EXPLAIN = /based (off|on)|how (does|do|is|are|did)|why\b|explain|what does (this|that)|where (does|do|is|are)|how .* work/i;
 const METHOD = `**How these numbers work**
@@ -51,7 +54,6 @@ function pickTool(q: string): { name: string; input: Record<string, unknown> } {
   const ranked = /ranked\s+(\d{2,4})/.exec(text);
   const partner = /partner[^0-9]*(\d{2,4})/.exec(text);
 
-  if (/\bplan\b|season|schedule|swing/.test(text)) return { name: 'plan_year', input: {} };
   if (/deadline|due soon|closing|coming up/.test(text)) return { name: 'entry_check', input: { from: today, to: plus(35), levels: ['Challenger'], sort: 'deadline' } };
   if (/defend|expir|my points|dropping|drop off/.test(text)) return { name: 'my_profile', input: {} };
   if (/lowest|easiest|toughest|typical|median|hardest/.test(text) && /\bcut/.test(text)) {
@@ -95,11 +97,6 @@ function answerFrom(name: string, raw: string): string {
     const proj = data.projected_events ? ` ${data.projected_events} are projected from last season's dates.` : '';
     return `**${data.events_total} events** between ${short(data.window.split(' to ')[0])} and ${short(data.window.split(' to ')[1])}${filter}.${names}${proj}${NEXT}`;
   }
-  if (name === 'plan_year') {
-    const s = data.summary;
-    const d = s.year_end_outlook.doubles.rank;
-    return `**${s.events_planned} events**, ${s.weeks_off} weeks off, about ${Number(s.total_travel_km).toLocaleString('en-US')} km. Doubles ranking at year end: **#${d.best_case}** good year, **#${d.median}** middle, **#${d.worst_case}** bad year.${NEXT}`;
-  }
   if (name === 'my_profile') {
     const months: any[] = data.doubles?.expiring_by_month ?? [];
     const biggest = [...months].sort((a, b) => b.points_expiring - a.points_expiring)[0];
@@ -133,6 +130,11 @@ export function mockStreamTurn(): StreamTurn {
       return message([{ type: 'text', text }], 'end_turn');
     }
     const question = lastUserText(messages);
+    if (SCHEDULING.test(question) && !/defend|deadline|cut|get into|gotten into/i.test(question)) {
+      const text = `_Test mode: a scripted answer, not the AI._\n\n${NO_SCHEDULING}`;
+      await stream(text, onText);
+      return message([{ type: 'text', text }], 'end_turn');
+    }
     if (EXPLAIN.test(question) && !/\bplan\b|cut|defend|deadline/i.test(question)) {
       const text = `_Test mode: a scripted answer, not the AI._\n\n${METHOD}`;
       await stream(text, onText);

@@ -11,7 +11,7 @@ beforeAll(async () => {
 describe('tool list', () => {
   it('describes every tool as an object schema the API accepts', () => {
     const defs = reg.toolDefinitions();
-    expect(defs.map((d) => d.name)).toEqual(['search_tournaments', 'tournament_cuts', 'cuts_by_level', 'my_profile', 'entry_check', 'plan_year']);
+    expect(defs.map((d) => d.name)).toEqual(['search_tournaments', 'tournament_cuts', 'cuts_by_level', 'my_profile', 'entry_check']);
     for (const d of defs) {
       expect((d.description ?? '').length).toBeGreaterThan(40);
       expect(d.input_schema.type).toBe('object');

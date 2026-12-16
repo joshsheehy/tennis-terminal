@@ -31,12 +31,11 @@ const TOOL_LABEL: Record<string, string> = {
   cuts_by_level: 'Comparing cuts',
   my_profile: 'Checking your points',
   entry_check: 'Checking what you would get into',
-  plan_year: 'Building your plan (takes a few seconds)',
 };
 export const toolLabel = (name: string) => TOOL_LABEL[name] ?? 'Looking that up';
 
 /** Tools whose result the screen draws as a card, so the answer shows a real table instead of paragraphs. */
-export const CARD_TOOLS = new Set(['my_profile', 'entry_check', 'plan_year']);
+export const CARD_TOOLS = new Set(['my_profile', 'entry_check']);
 
 export const MAX_TOOL_RESULT_CHARS = 60_000;
 export const MAX_ROUNDS = 6;

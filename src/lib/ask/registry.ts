@@ -4,7 +4,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { cutsByLevel, searchTournaments, tournamentCuts } from './lookup';
-import { entryCheck, myProfile, planYear } from './planner';
+import { entryCheck, myProfile } from './planner';
 
 const EVENT = z.enum(['singles', 'doubles']);
 const DRAW = z.enum(['main', 'qualifying']);
@@ -90,25 +90,6 @@ export const ASK_TOOLS: AskTool[] = [
       to: DATE.optional().describe('Last date, default 12 weeks after from'),
     }),
     (a) => entryCheck(a)
-  ),
-  def(
-    'plan_year',
-    'Builds a realistic season for the player: one event (or a rest week) per week, chosen to maximize expected singles and doubles ranking points after travel, continent changes, rest and the number of events players at this ranking actually play. Returns the week-by-week schedule with entry odds, expected points and deadlines, the year-end ranking outlook as a range, ranking by quarter vs doing nothing, and the assumptions. Run it again with a different style/focus to compare plans.',
-    z.object({
-      player: PLAYER,
-      focus: FOCUS,
-      levels: LEVELS,
-      style: z.enum(['balanced', 'low_travel', 'max_points']).optional().describe('balanced (default), low_travel (stay in one region, short hops) or max_points (accepts long trips)'),
-      max_events: z.number().int().min(1).max(40).optional().describe("Most events to play; default is the typical count for the player's ranking band"),
-      max_run_weeks: z.number().int().min(1).max(12).optional().describe('Most consecutive weeks of events'),
-      max_leg_km: z.number().positive().optional().describe('Longest hop between consecutive weeks'),
-      travel_cost_per_1000km: z.number().min(0).optional().describe('Override the travel cost, in ranking-point equivalents per 1,000 km'),
-      event_cost: z.number().min(0).optional().describe('Override the per-event cost (fees, time, wear), in point equivalents'),
-      from: DATE.optional().describe('First week to plan, default 2027-01-04'),
-      to: DATE.optional().describe('Last day to plan, default 2027-12-31'),
-      ...FILTERS,
-    }),
-    (a) => planYear(a)
   ),
 ];
 

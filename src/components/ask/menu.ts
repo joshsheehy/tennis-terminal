@@ -6,18 +6,6 @@ export type MenuCategory = { id: string; title: string; blurb: string; options: 
 
 export const MENU: MenuCategory[] = [
   {
-    id: 'scheduling',
-    title: 'Scheduling',
-    blurb: 'Plan a season or a swing',
-    options: [
-      { label: 'Plan my 2027 season', question: 'Plan my 2027 season.' },
-      { label: 'A season with less travel', question: 'Plan my 2027 season, keeping travel as low as possible.' },
-      { label: 'A European clay swing', question: 'Plan a European clay swing for me from April to July.' },
-      { label: 'Focus on singles', question: 'Plan my 2027 season focusing on my singles ranking.' },
-      { label: 'What should I play next month?', question: 'Which events should I play next month, and why?' },
-    ],
-  },
-  {
     id: 'ranking',
     title: 'Ranking & points',
     blurb: 'What you are defending',
@@ -32,6 +20,7 @@ export const MENU: MenuCategory[] = [
     title: 'What I would get into',
     blurb: 'Entries at your ranking',
     options: [
+      { label: 'Next month', question: 'Which events could I get into next month, in singles main draw, singles qualifying and doubles?' },
       { label: 'The next two months', question: 'Which Challengers over the next two months would I get into?' },
       { label: 'Main draws I made this year', question: 'Which Challenger main draws would I have gotten into this year?' },
       { label: 'Try a different ranking', question: "I'm ranked ___ in singles and ___ in doubles. What would I get into over the next two months?", edit: true },

@@ -125,7 +125,6 @@ type EntryRow = {
   singles: Side | null;
   doubles: Side | null;
   next_deadline: { draw: string; date: string; days_left: number } | null;
-  best_pick_that_week?: boolean;
   cuts_by_season?: Record<string, Cuts>;
   page_url: string;
 };
@@ -240,7 +239,6 @@ function EntriesCard({ data }: { data: EntryData }) {
                       <a href={e.page_url} target="_blank" rel="noreferrer">
                         {e.name}
                       </a>
-                      {e.best_pick_that_week ? <em className={styles.best}>Best pick</em> : null}
                       <small>
                         {shortDate(e.week_of)} · {e.level.replace('Challenger', 'CH')} · {e.surface}
                         {e.calendar !== 'published' ? <em className={styles.tag}>date from last year</em> : null}
