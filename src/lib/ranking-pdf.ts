@@ -6,7 +6,26 @@
 import type { PositionedText } from './draw-alternates';
 import type { RankedPlayer } from './after-alts';
 
-export type RankingList = { kind: 'singles' | 'doubles'; listDate: string; players: RankedPlayer[] };
+/**
+ * The numbers printed after each name, in the PDF's column order.
+ *   singles: total, Grand Slam, Masters 1000, other, tournaments played, points dropping, next best
+ *   doubles: total, tournaments played, points dropping, next best
+ * "Points dropping" is what leaves the total at the next Monday's update; "next best" is the best result
+ * that is not currently counting, which replaces part of it.
+ */
+export type RankStats = number[];
+export const STAT_COLUMNS = {
+  singles: ['total', 'grandSlam', 'masters', 'other', 'played', 'dropping', 'nextBest'],
+  doubles: ['total', 'played', 'dropping', 'nextBest'],
+} as const;
+
+export type RankingList = {
+  kind: 'singles' | 'doubles';
+  listDate: string;
+  players: RankedPlayer[];
+  /** One entry per player, same order as `players`. */
+  stats: RankStats[];
+};
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -31,6 +50,7 @@ export function parseRankingPages(pages: PositionedText[][]): RankingList | null
   let listDate: string | null = null;
   let kind: RankingList['kind'] | null = null;
   const players: RankedPlayer[] = [];
+  const stats: RankStats[] = [];
   for (const items of pages) {
     for (const row of rowsOf(items)) {
       // The page footer names the list: "Rankings/ Alphabetical Order/ Complete/ Doubles".
@@ -43,11 +63,14 @@ export function parseRankingPages(pages: PositionedText[][]): RankingList | null
         continue;
       }
       // "2312 T Holder, Carl (GBR) 1 0 0 …" — ties print as "T" or "1T"; the country is blank for neutral athletes.
-      const m = row.match(/^(\d{1,4})(?:\s*T)?\s+([^,\d][^,]*?),\s*(.*?)\s*(?:\(([A-Z]{3})\))?\s+[\d,]+(?:\s+[\d,]+){3,}$/);
-      if (m) players.push([Number(m[1]), m[2].trim(), m[3].trim(), m[4] ?? '']);
+      const m = row.match(/^(\d{1,4})(?:\s*T)?\s+([^,\d][^,]*?),\s*(.*?)\s*(?:\(([A-Z]{3})\))?\s+([\d,]+(?:\s+[\d,]+){3,})$/);
+      if (m) {
+        players.push([Number(m[1]), m[2].trim(), m[3].trim(), m[4] ?? '']);
+        stats.push(m[5].split(/\s+/).map((n) => Number(n.replace(/,/g, ''))));
+      }
     }
   }
-  return kind && listDate && players.length ? { kind, listDate, players } : null;
+  return kind && listDate && players.length ? { kind, listDate, players, stats } : null;
 }
 
 export async function extractRankingList(buffer: Buffer): Promise<RankingList | null> {

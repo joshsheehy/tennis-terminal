@@ -28,6 +28,12 @@ const PUBLIC_API_PATHS = new Set([
   '/api/account',
   // Read-only search over the public schedule (Saved page's Add picker).
   '/api/tournament-search',
+  // Read-only player lookup and ranking breakdowns, from the public weekly ATP lists.
+  '/api/player-search',
+  '/api/player-breakdown',
+  // Ranking-breakdown ingest from the operator's browser: each route checks the admin secret or RANK_INGEST_KEY itself.
+  '/api/player-directory',
+  '/api/rank-breakdowns',
   // The app's push + alert settings, checked in each route: signed in, or
   // (push only) signed out with the phone's APNs token as its proof.
   '/api/push/register',
