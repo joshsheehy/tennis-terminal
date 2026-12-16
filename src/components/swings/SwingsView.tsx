@@ -10,6 +10,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { SwingsPageData, SwingMapEvent, CutSeriesByDraw } from '@/lib/swings-page-data';
 import type { EditionConditions } from '@/lib/conditions';
 import ConditionsBlock from './ConditionsBlock';
+import { usePlayerProfile, PlayerPicker, BreakdownCard, pairLine, type PlayerProfile } from './PlayerProfile';
 import { useImperial } from '@/lib/units';
 import { LevelGroup, levelRank } from '@/lib/swings';
 import {
@@ -255,6 +256,8 @@ export default function SwingsView({
   };
   const updateRankSingles = makeRankUpdater('swings.rank.singles', setRankSingles);
   const updateRankDoubles = makeRankUpdater('swings.rank.doubles', setRankDoubles);
+  // Picked player + doubles partner; their ranks follow the weekly ATP list instead of being typed in.
+  const profile = usePlayerProfile(updateRankSingles, updateRankDoubles);
 
   const surfaces = useMemo(() => {
     const raw = params.get('surface');
@@ -802,6 +805,7 @@ export default function SwingsView({
           rankDoubles={rankDoubles}
           onRankSingles={updateRankSingles}
           onRankDoubles={updateRankDoubles}
+          profile={profile}
           singlesStatuses={singlesStatuses}
           doublesStatuses={doublesStatuses}
           singlesSummary={singlesSummary}
@@ -944,6 +948,7 @@ function BuilderPanel({
   rankDoubles,
   onRankSingles,
   onRankDoubles,
+  profile,
   singlesStatuses,
   doublesStatuses,
   singlesSummary,
@@ -985,6 +990,7 @@ function BuilderPanel({
   rankDoubles: number | null;
   onRankSingles: (rank: number | null) => void;
   onRankDoubles: (rank: number | null) => void;
+  profile: PlayerProfile;
   singlesStatuses: EntryStatus[];
   doublesStatuses: EntryStatus[];
   singlesSummary: ReturnType<typeof summarizeEntries>;
@@ -1172,7 +1178,7 @@ function BuilderPanel({
   // Compact key for the entry-status pills + a note that cuts are historical.
   // Only shown once a ranking is entered (i.e. when pills are actually visible),
   // so it never crowds the empty state.
-  const showRank = rankSingles != null || rankDoubles != null;
+  const showRank = rankSingles != null || rankDoubles != null || profile.me != null;
   const rankLegend = showRank ? (
     <div className="rank-legend">
       <ul className="rank-legend-keys">
@@ -1198,25 +1204,37 @@ function BuilderPanel({
       {!showRank && !editingRank ? (
         // Before any ranking: one tidy line instead of two empty boxes.
         <button className="rank-bar-prompt" onClick={() => setEditingRank(true)}>
-          <span aria-hidden="true">+</span> Add your ranking to see your entry chances
+          <span aria-hidden="true">+</span> Find yourself to see your entry chances
         </button>
       ) : showRank && !editingRank ? (
         <button className="rank-bar-display" onClick={() => setEditingRank(true)}>
-          <span className="rank-bar-you">You</span>
+          <span className="rank-bar-you">{profile.me ? profile.me.name : 'You'}</span>
           {rankSingles != null && <span className="rank-bar-val">#{rankSingles} singles</span>}
           {rankSingles != null && rankDoubles != null && <span className="rank-bar-sep">·</span>}
-          {rankDoubles != null && <span className="rank-bar-val">#{rankDoubles} doubles</span>}
+          {rankDoubles != null && (
+            <span className="rank-bar-val">
+              #{rankDoubles} {profile.partner ? `with ${profile.partner.name.split(' ').slice(-1)[0]}` : 'doubles'}
+            </span>
+          )}
           <span className="rank-bar-edit" aria-hidden="true">✎</span>
         </button>
       ) : (
         <div className="rank-bar-form">
-          {rankFields}
+          <PlayerPicker label="You" selected={profile.me} onSelect={profile.chooseMe} excludeKey={profile.partner?.key} />
+          {profile.me && <PlayerPicker label="Doubles partner" selected={profile.partner} onSelect={profile.choosePartner} excludeKey={profile.me.key} />}
+          {pairLine(profile) && <p className="pp-note">{pairLine(profile)}</p>}
+          {profile.me && <BreakdownCard key={profile.me.key} player={profile.me} />}
+          <details className="pp-manual" open={!profile.me && showRank}>
+            <summary>Type a ranking instead</summary>
+            {rankFields}
+          </details>
           {(showRank || editingRank) && (
             <div className="rank-bar-actions">
               {showRank && (
                 <button
                   className="rank-bar-clear"
                   onClick={() => {
+                    profile.clear();
                     onRankSingles(null);
                     onRankDoubles(null);
                   }}

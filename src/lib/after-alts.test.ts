@@ -113,7 +113,9 @@ describe('ranking list PDF', () => {
         text(690, '2312 T Holder, Carl (GBR) 1 0 0 1 9 0 0'),
       ],
     ]);
-    expect(parsed).toEqual({ kind: 'singles', listDate: '2026-11-23', players: [[5, 'Medvedev', 'Daniil', ''], [2312, 'Holder', 'Carl', 'GBR']] });
+    expect(parsed).toEqual({ kind: 'singles', listDate: '2026-11-23', players: [[5, 'Medvedev', 'Daniil', ''], [2312, 'Holder', 'Carl', 'GBR']],
+      stats: [[4220, 510, 1680, 2030, 25, 0, 0], [1, 0, 0, 1, 9, 0, 0]],
+    });
   });
   it('reads the alphabetical doubles list, with "1T" ties', () => {
     const text = (y: number, str: string): PositionedText => ({ x: 10, y, str });
@@ -125,6 +127,8 @@ describe('ranking list PDF', () => {
         text(690, '1T Patten, Henry (GBR) 10,540 22 0 0'),
       ],
     ]);
-    expect(parsed).toEqual({ kind: 'doubles', listDate: '2026-11-23', players: [[2481, 'Abbas', 'Amaury', 'FRA'], [1, 'Patten', 'Henry', 'GBR']] });
+    expect(parsed).toEqual({ kind: 'doubles', listDate: '2026-11-23', players: [[2481, 'Abbas', 'Amaury', 'FRA'], [1, 'Patten', 'Henry', 'GBR']],
+      stats: [[2, 1, 0, 0], [10540, 22, 0, 0]],
+    });
   });
 });
