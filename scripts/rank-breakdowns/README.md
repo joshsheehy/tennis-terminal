@@ -9,7 +9,7 @@ player's singles / doubles points, with the Monday it drops). The last 6 weeks a
   search and autofill follow the list on their own. Ids learned in earlier weeks carry into a new list.
 - **Not automatic:** the per-result breakdown. atptour.com refused (403) both a plain script and a
   Playwright-driven Chrome on 2026-12-16, so it is read through the operator's normal Chrome with Claude.
-  `breakdowns-due.yml` sends a Telegram message on Wednesdays if the current list's breakdowns are missing.
+  `breakdowns-due.yml` sends a Telegram message on Tuesdays and Thursdays while the current list's breakdowns are missing.
   The hands-off fix is for ATP to give a feed or let the server through.
 
 ## Run it

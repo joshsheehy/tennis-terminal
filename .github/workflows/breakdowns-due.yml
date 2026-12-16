@@ -1,12 +1,13 @@
 name: Ranking breakdowns due
 
 # The per-result breakdowns can only be read through a real Chrome (scripts/rank-breakdowns/README.md), so
-# nothing here can fetch them. When the newest ranking list still has none by Wednesday, this sends a Telegram
-# message and fails.
+# nothing here can fetch them. When the newest ranking list still has none on Tuesday (or Thursday), this sends a
+# Telegram message and fails.
 
 on:
   schedule:
-    - cron: '0 15 * * 3'
+    # Tuesday, and again Thursday if it is still missing; both after after-alts.yml has captured the new list.
+    - cron: '0 15 * * 2,4'
   workflow_dispatch:
 
 jobs:
