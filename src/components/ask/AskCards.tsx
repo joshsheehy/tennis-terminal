@@ -111,6 +111,7 @@ type Side = {
   entry_record?: Record5 | null;
   your_rank?: number | null;
   team_ranking?: number | null;
+  expected_points?: number | null;
 };
 /** In how many of the last seasons on record this ranking would have got in, with each season's real cut. */
 type Record5 = { made: number; of: number; seasons: { year: number; cut: number; got_in: boolean }[] };
@@ -124,6 +125,7 @@ type EntryRow = {
   singles: Side | null;
   doubles: Side | null;
   next_deadline: { draw: string; date: string; days_left: number } | null;
+  best_pick_that_week?: boolean;
   cuts_by_season?: Record<string, Cuts>;
   page_url: string;
 };
@@ -161,6 +163,8 @@ function Pill({ label, tone }: { label: string; tone: Tone }) {
 
 /** "2 of 5": seasons the ranking would have got in, out of the seasons on record. */
 const ofText = (r: Record5) => `${r.made} of ${r.of}`;
+/** Green when the ranking got in at least 3 times in 4, amber from about a third, red below that. */
+const recordTone = (r: Record5): Tone => (r.made / r.of >= 0.75 ? 'good' : r.made / r.of >= 0.35 ? 'mid' : 'bad');
 const seasonsText = (r: Record5) => `last ${r.of} ${r.of === 1 ? 'season' : 'seasons'}`;
 
 function SideCell({ side, kind, eventYear, cuts }: { side: Side | null; kind: 'singles' | 'doubles'; eventYear: string; cuts: Record<string, Cuts> | undefined }) {
@@ -179,17 +183,20 @@ function SideCell({ side, kind, eventYear, cuts }: { side: Side | null; kind: 's
     const r = side.entry_record;
     return (
       <>
-        <Pill label={r ? `In ${ofText(r)}` : v.label} tone={v.tone} />
-        <small>{r ? seasonsText(r) : ''}</small>
+        {r ? <Pill label={ofText(r)} tone={recordTone(r)} /> : <Pill label={v.label} tone={v.tone} />}
+        {r && r.of < 3 ? <small>{seasonsText(r)} only</small> : null}
       </>
     );
   }
+  // singles: the main draw and qualifying are separate chances, so each gets its own labelled pill
   const main = side.main_draw_record;
   const either = side.main_or_qualifying_record;
+  const thin = Math.min(main?.of ?? 99, either?.of ?? 99);
   return (
     <>
-      <Pill label={main ? `Main ${ofText(main)}` : either ? `Quali ${ofText(either)}` : v.label} tone={v.tone} />
-      <small>{main && either && either.made !== main.made ? `main or quali ${ofText(either)}` : main ? seasonsText(main) : ''}</small>
+      <div className={styles.line}>{main ? <Pill label={`Main ${ofText(main)}`} tone={recordTone(main)} /> : <Pill label="Main –" tone="none" />}</div>
+      <div className={styles.line}>{either ? <Pill label={`Quali ${ofText(either)}`} tone={recordTone(either)} /> : <Pill label="Quali –" tone="none" />}</div>
+      {thin < 3 ? <small>{seasonsText((main ?? either)!)} only</small> : null}
     </>
   );
 }
@@ -233,6 +240,7 @@ function EntriesCard({ data }: { data: EntryData }) {
                       <a href={e.page_url} target="_blank" rel="noreferrer">
                         {e.name}
                       </a>
+                      {e.best_pick_that_week ? <em className={styles.best}>Best pick</em> : null}
                       <small>
                         {shortDate(e.week_of)} · {e.level.replace('Challenger', 'CH')} · {e.surface}
                         {e.calendar !== 'published' ? <em className={styles.tag}>date from last year</em> : null}
@@ -262,7 +270,7 @@ function EntriesCard({ data }: { data: EntryData }) {
         </button>
       ) : null}
       <p className={styles.foot}>
-        Events already played show the real cut and whether your current ranking made it. For the rest, “3 of 5” means your ranking would have got in during 3 of the last 5 seasons, going by that event’s real cuts.
+        Events already played show the real cut and whether your current ranking made it. For the rest, “3 of 5” means your ranking would have got in during 3 of the last 5 seasons, going by that event’s real cuts. Quali means at least qualifying, so it is never lower than Main.
         {data.projected_events ? ` ${data.projected_events} events use last season's dates.` : ''}
       </p>
     </section>

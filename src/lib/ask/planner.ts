@@ -400,6 +400,23 @@ export async function entryCheck(args: EntryArgs) {
   else shown.sort((x, y) => x.row.week_of.localeCompare(y.row.week_of) || x.row.name.localeCompare(y.row.name));
   const top = a.top ?? 80;
 
+  // Best pick each week: the event with the most expected points (qualifying chances included) among those that can
+  // still be entered. Only meaningful when a week has more than one event to choose from.
+  const eligible = (x: (typeof shown)[number]) => x.row.week_of >= mondayOf(today) && (x.row.entry_deadlines.length === 0 || x.row.next_deadline != null);
+  const bestOfWeek = new Map<string, (typeof shown)[number]>();
+  const optionsInWeek = new Map<string, number>();
+  for (const x of shown) {
+    if (!eligible(x)) continue;
+    optionsInWeek.set(x.row.week_of, (optionsInWeek.get(x.row.week_of) ?? 0) + 1);
+    const cur = bestOfWeek.get(x.row.week_of);
+    if (!cur || x.value > cur.value) bestOfWeek.set(x.row.week_of, x);
+  }
+  const marked = shown.map((x) => ({
+    ...x.row,
+    options_that_week: optionsInWeek.get(x.row.week_of) ?? 0,
+    best_pick_that_week: (optionsInWeek.get(x.row.week_of) ?? 0) > 1 && bestOfWeek.get(x.row.week_of) === x && x.value > 0,
+  }));
+
   return {
     window: `${from} to ${to}`,
     levels,
@@ -412,7 +429,7 @@ export async function entryCheck(args: EntryArgs) {
     events_total: shown.length,
     ...((a.show ?? 'all') !== 'all' ? { filter: a.show, events_before_filter: rows.length } : {}),
     ...(shown.length > top ? { truncated: `showing ${top} of ${shown.length}; narrow the dates or levels` } : {}),
-    events: shown.slice(0, top).map((x) => x.row),
+    events: marked.slice(0, top),
     projected_events: stats.projectedFromLastYear,
   };
 }
