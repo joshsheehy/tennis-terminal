@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  bestRank,
   combinedRank,
   projectDrops,
   type BreakdownEvent,
@@ -110,6 +109,12 @@ export function usePlayerProfile(setSingles: (rank: number | null) => void, setD
   return { me, partner, pair, chooseMe, choosePartner, clear };
 }
 
+/** "Joshua Sheehy" -> "J. Sheehy": short enough to share a line with two ranks on a phone. */
+export function shortName(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  return parts.length > 1 ? `${parts[0][0]}. ${parts.slice(1).join(' ')}` : name;
+}
+
 export function rankSummary(p: PlayerEntry): string {
   const parts: string[] = [];
   if (p.singles) parts.push(`#${p.singles.rank} singles`);
@@ -120,15 +125,21 @@ export function rankSummary(p: PlayerEntry): string {
 /** Search box with a result list; picking a result calls onSelect. */
 export function PlayerPicker({
   label,
+  placeholder = 'Search a name',
+  addLabel,
   selected,
   onSelect,
   excludeKey,
 }: {
   label: string;
+  placeholder?: string;
+  /** When set, an empty picker shows just this link until it is tapped. */
+  addLabel?: string;
   selected: PlayerEntry | null;
   onSelect: (p: PlayerEntry | null) => void;
   excludeKey?: string;
 }) {
+  const [open, setOpen] = useState(!addLabel);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlayerEntry[]>([]);
   const [searching, setSearching] = useState(false);
@@ -164,28 +175,32 @@ export function PlayerPicker({
   if (selected) {
     return (
       <div className="pp-picked">
-        <span className="pp-label">{label}</span>
+        <span className="pp-tag">{label}</span>
         <span className="pp-picked-body">
           <strong>{selected.name}</strong>
-          {selected.country ? <span className="pp-muted"> {selected.country}</span> : null}
-          <span className="pp-muted"> · {rankSummary(selected)}</span>
         </span>
         <button type="button" className="pp-link" onClick={() => onSelect(null)}>
-          Change
+          {addLabel ? 'Remove' : 'Change'}
         </button>
       </div>
     );
   }
+  if (!open) {
+    return (
+      <button type="button" className="pp-link pp-add" onClick={() => setOpen(true)}>
+        + {addLabel}
+      </button>
+    );
+  }
   return (
     <div className="pp-search">
-      <label className="pp-label" htmlFor={`pp-${label}`}>
-        {label}
-      </label>
       <input
         id={`pp-${label}`}
         type="search"
         className="rank-input"
-        placeholder="Search a name"
+        placeholder={placeholder}
+        aria-label={label}
+        autoFocus={!!addLabel}
         autoComplete="off"
         autoCorrect="off"
         value={query}
@@ -321,12 +336,4 @@ export function BreakdownCard({ player }: { player: PlayerEntry }) {
       </details>
     </div>
   );
-}
-
-/** Pair summary line for the rank bar / editor. */
-export function pairLine(profile: Pick<PlayerProfile, 'me' | 'partner' | 'pair'>): string | null {
-  if (!profile.me || !profile.partner || !profile.pair) return null;
-  const { a, b, total } = profile.pair;
-  const side = (n: string, r: ReturnType<typeof bestRank>) => (r ? `${n} #${r.rank}${r.from === 'doubles' ? ' (doubles)' : ''}` : n);
-  return `Combined #${total} = ${side(profile.me.name.split(' ').slice(-1)[0], a)} + ${side(profile.partner.name.split(' ').slice(-1)[0], b)}`;
 }

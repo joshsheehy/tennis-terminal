@@ -31,7 +31,17 @@ describe('PlayerPicker', () => {
     fireEvent.click(row);
     expect(onSelect).toHaveBeenCalledWith(josh);
   });
-  it('shows the picked player with a way to change', () => {
+  it('keeps an optional picker down to one link until it is tapped', async () => {
+    stubSearch([harri]);
+    const onSelect = vi.fn();
+    render(<PlayerPicker label="Partner" addLabel="Add doubles partner" selected={null} onSelect={onSelect} />);
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '+ Add doubles partner' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'helio' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Harri Heliovaara/ }));
+    expect(onSelect).toHaveBeenCalledWith(harri);
+  });
+  it('shows the picked player on one line with a way to change', () => {
     const onSelect = vi.fn();
     render(<PlayerPicker label="You" selected={josh} onSelect={onSelect} />);
     fireEvent.click(screen.getByRole('button', { name: 'Change' }));
