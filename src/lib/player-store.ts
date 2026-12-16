@@ -2,7 +2,11 @@ import { pool } from '@/lib/db';
 import { ensureAfterAltsSchema } from '@/lib/after-alts-store';
 import {
   buildPlayerIndex,
+  fillKnownIds,
   matchIds,
+  nameKey,
+  personKey,
+  unchangedIds,
   type CompactEvent,
   type DirectoryEntry,
   type Kind,
@@ -61,8 +65,8 @@ export async function saveDirectory(kind: Kind, listDate: string, entries: Direc
      on conflict (kind, atp_id) do update set slug = excluded.slug, rank = excluded.rank, list_date = excluded.list_date`,
     [kind, listDate, JSON.stringify(clean)]
   );
-  // Anyone who fell off the list this week must not keep a stale rank.
-  await pool.query('delete from atp_players where kind = $1 and list_date < $2::date', [kind, listDate]);
+  // Rows from earlier weeks are kept: they carry ids into a week whose directory is not uploaded yet.
+  resetPlayerIndexCache();
   return clean.length;
 }
 
@@ -86,35 +90,117 @@ export async function saveBreakdowns(kind: Kind, listDate: string, items: Breakd
 
 type StoredSnapshot = { listDate: string; players: RankedPlayer[]; stats: number[][] | null };
 
-async function latestSnapshot(kind: Kind): Promise<StoredSnapshot | null> {
-  const r = await pool.query<{ listDate: string; players: RankedPlayer[]; stats: number[][] | null }>(
+async function snapshot(kind: Kind, listDate?: string): Promise<StoredSnapshot | null> {
+  const r = await pool.query<StoredSnapshot>(
     `select to_char(list_date, 'YYYY-MM-DD') as "listDate", players, stats
-     from ranking_snapshots where kind = $1 order by list_date desc limit 1`,
-    [kind]
+     from ranking_snapshots where kind = $1 and ($2::date is null or list_date = $2::date)
+     order by list_date desc limit 1`,
+    [kind, listDate ?? null]
   );
   return r.rows[0] ?? null;
 }
 
-let cache: { at: number; key: string; index: PlayerEntry[]; listDate: string | null } | null = null;
+type DirectoryRow = { kind: Kind; atp_id: string; slug: string; rank: number; list_date: string };
+
+/** The newest list of one kind with an ATP id on every row that can be tied to one. */
+async function withIds(kind: Kind, rows: DirectoryRow[]) {
+  const latest = await snapshot(kind);
+  if (!latest) return null;
+  const mine = rows.filter((r) => r.kind === kind);
+  const entries = (date: string): DirectoryEntry[] => mine.filter((r) => r.list_date === date).map((r) => ({ id: r.atp_id, slug: r.slug, rank: r.rank }));
+  // People matched in earlier weeks, oldest first so the newest match wins.
+  const known = new Map<string, string>();
+  for (const date of [...new Set(mine.map((r) => r.list_date))].sort()) {
+    if (date === latest.listDate) continue;
+    const old = await snapshot(kind, date);
+    if (!old) continue;
+    matchIds(old.players, entries(date), true).forEach((id, i) => {
+      if (!id) return;
+      const [, surname, first, country] = old.players[i];
+      known.set(personKey(surname, first, country), id);
+    });
+  }
+  const ids = fillKnownIds(latest.players, matchIds(latest.players, entries(latest.listDate)), known);
+  return { ...latest, ids };
+}
+
+const directoryRows = async () =>
+  (await pool.query<DirectoryRow>(`select kind, atp_id, slug, rank, to_char(list_date, 'YYYY-MM-DD') as list_date from atp_players`)).rows;
+
+let cache: { at: number; index: PlayerEntry[]; listDate: string | null } | null = null;
 const CACHE_MS = 10 * 60 * 1000;
+
+/** Call after anything the index is built from changes. */
+export function resetPlayerIndexCache(): void {
+  cache = null;
+}
 
 /** The searchable list: the newest stored singles and doubles lists, joined to ATP ids. Cached per process. */
 export async function getPlayerIndex(): Promise<{ index: PlayerEntry[]; listDate: string | null }> {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache;
   await ensurePlayerSchema();
-  const [s, d] = await Promise.all([latestSnapshot('singles'), latestSnapshot('doubles')]);
-  const key = `${s?.listDate ?? ''}|${d?.listDate ?? ''}`;
-  const dir = await pool.query<{ kind: Kind; atp_id: string; slug: string; rank: number; list_date: string }>(
-    `select kind, atp_id, slug, rank, to_char(list_date, 'YYYY-MM-DD') as list_date from atp_players`
-  );
-  const dirFor = (kind: Kind, snap: StoredSnapshot | null): DirectoryEntry[] =>
-    // Ids are only usable for the week they were read for.
-    dir.rows.filter((r) => r.kind === kind && snap && r.list_date === snap.listDate).map((r) => ({ id: r.atp_id, slug: r.slug, rank: r.rank }));
-  const rows = (kind: Kind, snap: StoredSnapshot | null) =>
-    snap ? { players: snap.players, stats: snap.stats, ids: matchIds(snap.players, dirFor(kind, snap)) } : null;
-  const index = buildPlayerIndex(rows('singles', s), rows('doubles', d));
-  cache = { at: Date.now(), key, index, listDate: s?.listDate ?? d?.listDate ?? null };
+  const rows = await directoryRows();
+  const [s, d] = await Promise.all([withIds('singles', rows), withIds('doubles', rows)]);
+  cache = { at: Date.now(), index: buildPlayerIndex(s, d), listDate: s?.listDate ?? d?.listDate ?? null };
   return cache;
+}
+
+/** Results held by someone whose numbers did not move are copied to the new week instead of re-fetched. */
+export async function carryBreakdowns(kind: Kind, listDate: string, players: Array<{ id: string; rank: number | null }>): Promise<number> {
+  await ensurePlayerSchema();
+  const clean = players.filter((p) => /^[A-Za-z0-9]{3,6}$/.test(p.id));
+  if (!clean.length) return 0;
+  const r = await pool.query(
+    `insert into rank_breakdowns (kind, atp_id, list_date, rank, points, events, fetched_at)
+     select distinct on (b.atp_id) b.kind, b.atp_id, $2::date, t.rank, b.points, b.events, b.fetched_at
+     from jsonb_to_recordset($3::jsonb) as t(id text, rank int)
+     join rank_breakdowns b on b.kind = $1 and b.atp_id = upper(t.id) and b.list_date < $2::date
+     order by b.atp_id, b.list_date desc
+     on conflict (kind, atp_id, list_date) do nothing`,
+    [kind, listDate, JSON.stringify(clean)]
+  );
+  return r.rowCount ?? 0;
+}
+
+/**
+ * What the weekly pull has to do: the list it is for, whether it is already stored, who can be skipped, and a
+ * sample of names and ranks so the pull can check ATP is showing the same week. The first list of a month is
+ * fetched in full, which catches the rare change that leaves every number the same.
+ */
+export async function pullPlan() {
+  await ensurePlayerSchema();
+  const rows = await directoryRows();
+  const out = {
+    listDate: null as string | null,
+    done: true,
+    unchanged: { singles: [] as string[], doubles: [] as string[] },
+    sample: { singles: [] as Array<[string, number]>, doubles: [] as Array<[string, number]> },
+  };
+  for (const kind of ['singles', 'doubles'] as Kind[]) {
+    const current = await withIds(kind, rows);
+    if (!current) {
+      out.done = false;
+      continue;
+    }
+    out.listDate = out.listDate && out.listDate > current.listDate ? out.listDate : current.listDate;
+    const have = await pool.query<{ n: number }>('select count(*)::int as n from rank_breakdowns where kind = $1 and list_date = $2', [kind, current.listDate]);
+    if (have.rows[0].n < current.players.length * 0.95) out.done = false;
+    const step = Math.max(1, Math.floor(current.players.length / 60));
+    out.sample[kind] = current.players.filter((_, i) => i % step === 0).map(([rank, surname, first]) => [nameKey(`${first} ${surname}`), rank]);
+
+    if (Number(current.listDate.slice(8)) <= 7) continue; // first list of the month: fetch everyone
+    const prev = await pool.query<{ d: string }>(
+      `select to_char(max(list_date), 'YYYY-MM-DD') as d from rank_breakdowns
+       where kind = $1 and list_date < $2::date and list_date >= $2::date - 14`,
+      [kind, current.listDate]
+    );
+    const before = prev.rows[0]?.d ? await snapshot(kind, prev.rows[0].d) : null;
+    if (!before) continue;
+    const stored = await pool.query<{ atp_id: string }>('select atp_id from rank_breakdowns where kind = $1 and list_date = $2', [kind, before.listDate]);
+    const held = new Set(stored.rows.map((r) => r.atp_id));
+    out.unchanged[kind] = unchangedIds(kind, before, current).filter((id) => held.has(id));
+  }
+  return out;
 }
 
 export async function getBreakdowns(atpId: string) {

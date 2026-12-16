@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { pool } from '@/lib/db';
-import { ensurePlayerSchema } from '@/lib/player-store';
+import { ensurePlayerSchema, resetPlayerIndexCache } from '@/lib/player-store';
 import { extractRankingList } from '@/lib/ranking-pdf';
 import type { RankedPlayer } from '@/lib/after-alts';
 
@@ -76,5 +76,6 @@ export async function POST(request: NextRequest) {
      returning (xmax = 0) as inserted`,
     [kind, listDate, JSON.stringify(players), players.length, lastSeen, stats ? JSON.stringify(stats) : null]
   );
+  resetPlayerIndexCache();
   return NextResponse.json({ ok: true, kind, listDate, players: players.length, isNew: result.rows[0]?.inserted ?? false });
 }

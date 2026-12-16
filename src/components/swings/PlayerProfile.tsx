@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   combinedRank,
+  matchesKey,
   projectDrops,
   type BreakdownEvent,
   type Kind,
@@ -73,7 +74,7 @@ export function usePlayerProfile(setSingles: (rank: number | null) => void, setD
       .then((r) => r.json() as Promise<{ ok: boolean; results?: PlayerEntry[] }>)
       .then((data) => {
         if (!data.ok || !data.results) return;
-        const fresh = (k?: string) => data.results?.find((p) => p.key === k) ?? null;
+        const fresh = (k?: string) => (k ? data.results?.find((p) => matchesKey(p, k)) : undefined) ?? null;
         // A player who dropped off the list keeps their last stored numbers rather than vanishing.
         const nextMe = fresh(storedMe?.key) ?? storedMe;
         const nextPartner = fresh(storedPartner?.key) ?? storedPartner;

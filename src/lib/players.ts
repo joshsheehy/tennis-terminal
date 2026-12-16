@@ -77,8 +77,14 @@ export function nameKey(name: string): string {
 
 export type DirectoryEntry = { id: string; slug: string; rank: number };
 
-/** ATP's own rankings pages carry the id; the PDFs do not. Join on rank first, then on the name. */
-export function matchIds(players: RankedPlayer[], directory: DirectoryEntry[]): Array<string | null> {
+/** Identifies a person across weekly lists (ranks move, the name and country do not). */
+export const personKey = (surname: string, first: string, country: string): string => `${nameKey(`${first} ${surname}`)}|${country}`;
+
+/**
+ * ATP's own rankings pages carry the id; the PDFs do not. Join on rank first, then on the name.
+ * `exactOnly` skips the looser second pass, for a directory that only holds part of that week's list.
+ */
+export function matchIds(players: RankedPlayer[], directory: DirectoryEntry[], exactOnly = false): Array<string | null> {
   const byRank = new Map<number, DirectoryEntry[]>();
   for (const d of directory) byRank.set(d.rank, [...(byRank.get(d.rank) ?? []), d]);
   const taken = new Set<string>();
@@ -94,7 +100,7 @@ export function matchIds(players: RankedPlayer[], directory: DirectoryEntry[]): 
   });
   // Then a looser pass: same rank, and every token of the slug appears in the PDF name (or the reverse).
   players.forEach(([rank, surname, first], i) => {
-    if (out[i]) return;
+    if (exactOnly || out[i]) return;
     const want = new Set(nameKey(`${first} ${surname}`).split(' '));
     const hit = (byRank.get(rank) ?? []).find((d) => {
       if (taken.has(d.id)) return false;
@@ -108,6 +114,50 @@ export function matchIds(players: RankedPlayer[], directory: DirectoryEntry[]): 
     }
   });
   return out;
+}
+
+/**
+ * Fills ids that this week's directory does not cover (a new list is out, its directory is not) from people
+ * matched in earlier weeks. Ambiguous names (two people, one name and country) are left alone.
+ */
+export function fillKnownIds(players: RankedPlayer[], ids: Array<string | null>, known: Map<string, string>): Array<string | null> {
+  const count = new Map<string, number>();
+  for (const [, surname, first, country] of players) {
+    const k = personKey(surname, first, country);
+    count.set(k, (count.get(k) ?? 0) + 1);
+  }
+  const taken = new Set(ids.filter(Boolean));
+  return players.map(([, surname, first, country], i) => {
+    if (ids[i]) return ids[i];
+    const k = personKey(surname, first, country);
+    const id = count.get(k) === 1 ? known.get(k) : undefined;
+    if (!id || taken.has(id)) return null;
+    taken.add(id);
+    return id;
+  });
+}
+
+/**
+ * Who has the same numbers as in the previous list, so their breakdown cannot have changed and need not be
+ * fetched again. "Points dropping" is left out: it describes the coming Monday, not the results held now.
+ */
+export function unchangedIds(
+  kind: Kind,
+  previous: { players: RankedPlayer[]; stats: number[][] | null },
+  current: { players: RankedPlayer[]; stats: number[][] | null; ids: Array<string | null> }
+): string[] {
+  if (!previous.stats || !current.stats) return [];
+  const cols = kind === 'singles' ? [0, 1, 2, 3, 4, 6] : [0, 1, 3];
+  const sig = (stats: number[]) => cols.map((c) => stats[c]).join(',');
+  const before = new Map<string, string | null>();
+  previous.players.forEach(([, surname, first, country], i) => {
+    const k = personKey(surname, first, country);
+    before.set(k, before.has(k) ? null : sig(previous.stats![i]));
+  });
+  return current.players.flatMap(([, surname, first, country], i) => {
+    const id = current.ids[i];
+    return id && before.get(personKey(surname, first, country)) === sig(current.stats![i]) ? [id] : [];
+  });
 }
 
 // ---------- the search index ----------
@@ -153,6 +203,11 @@ export function buildPlayerIndex(singles: SnapshotRows | null, doubles: Snapshot
 }
 
 const best = (p: PlayerEntry) => Math.min(p.singles?.rank ?? Infinity, p.doubles?.rank ?? Infinity);
+
+/** A stored pick matches by ATP id, or by name and country if it was made before ids were known. */
+export function matchesKey(p: Pick<PlayerEntry, 'key' | 'name' | 'country'>, key: string): boolean {
+  return p.key === key || `n:${nameKey(p.name)}|${p.country}` === key;
+}
 
 /** Every word typed must start a word of the name, in any order ("fok dav", "sheehy jo"). */
 export function searchPlayers(index: PlayerEntry[], query: string, limit = 12): PlayerEntry[] {

@@ -1,0 +1,40 @@
+name: Ranking breakdowns due
+
+# The per-result breakdowns can only be read through a real Chrome (scripts/rank-breakdowns/README.md), so
+# nothing here can fetch them. This just fails, which sends the usual GitHub email, when the newest ranking
+# list still has none by Wednesday.
+
+on:
+  schedule:
+    - cron: '0 15 * * 3'
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Is this week's pull done?
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_URL:-}" ] || [ -z "${ADMIN_SECRET:-}" ]; then echo "Missing APP_URL or ADMIN_SECRET repository secret."; exit 1; fi
+
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          base = os.environ['APP_URL'].strip().rstrip('/')
+          if not base.startswith(('http://', 'https://')):
+              base = 'https://' + base
+          req = urllib.request.Request(base + '/api/rank-breakdowns',
+                                       headers={'User-Agent': 'TennisCutsBreakdownCheck/1.0', 'X-Admin-Secret': os.environ['ADMIN_SECRET']})
+          with urllib.request.urlopen(req, timeout=240) as res:
+              plan = json.loads(res.read())
+          if not plan.get('done'):
+              raise SystemExit(f"No breakdowns yet for the {plan.get('listDate')} ranking list. Tell Claude: do the weekly rank pull.")
+          print(f"Breakdowns for the {plan.get('listDate')} list are stored.")
+          PY
