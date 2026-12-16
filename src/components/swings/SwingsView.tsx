@@ -10,7 +10,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { SwingsPageData, SwingMapEvent, CutSeriesByDraw } from '@/lib/swings-page-data';
 import type { EditionConditions } from '@/lib/conditions';
 import ConditionsBlock from './ConditionsBlock';
-import { usePlayerProfile, PlayerPicker, BreakdownCard, pairLine, type PlayerProfile } from './PlayerProfile';
+import { usePlayerProfile, PlayerPicker, shortName, type PlayerProfile } from './PlayerProfile';
 import { useImperial } from '@/lib/units';
 import { LevelGroup, levelRank } from '@/lib/swings';
 import {
@@ -1208,7 +1208,7 @@ function BuilderPanel({
         </button>
       ) : showRank && !editingRank ? (
         <button className="rank-bar-display" onClick={() => setEditingRank(true)}>
-          <span className="rank-bar-you">{profile.me ? profile.me.name : 'You'}</span>
+          <span className="rank-bar-you">{profile.me ? shortName(profile.me.name) : 'You'}</span>
           {rankSingles != null && <span className="rank-bar-val">#{rankSingles} singles</span>}
           {rankSingles != null && rankDoubles != null && <span className="rank-bar-sep">·</span>}
           {rankDoubles != null && (
@@ -1220,10 +1220,30 @@ function BuilderPanel({
         </button>
       ) : (
         <div className="rank-bar-form">
-          <PlayerPicker label="You" selected={profile.me} onSelect={profile.chooseMe} excludeKey={profile.partner?.key} />
-          {profile.me && <PlayerPicker label="Doubles partner" selected={profile.partner} onSelect={profile.choosePartner} excludeKey={profile.me.key} />}
-          {pairLine(profile) && <p className="pp-note">{pairLine(profile)}</p>}
-          {profile.me && <BreakdownCard key={profile.me.key} player={profile.me} />}
+          {/* Picking a name closes the editor: the schedule below is what this sheet is for. */}
+          <PlayerPicker
+            label="You"
+            placeholder="Search your name"
+            selected={profile.me}
+            onSelect={(p) => {
+              profile.chooseMe(p);
+              if (p) setEditingRank(false);
+            }}
+            excludeKey={profile.partner?.key}
+          />
+          {profile.me && (
+            <PlayerPicker
+              label="Partner"
+              placeholder="Search your partner's name"
+              addLabel="Add doubles partner"
+              selected={profile.partner}
+              onSelect={(p) => {
+                profile.choosePartner(p);
+                if (p) setEditingRank(false);
+              }}
+              excludeKey={profile.me.key}
+            />
+          )}
           <details className="pp-manual" open={!profile.me && showRank}>
             <summary>Type a ranking instead</summary>
             {rankFields}
