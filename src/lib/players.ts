@@ -138,8 +138,9 @@ export function fillKnownIds(players: RankedPlayer[], ids: Array<string | null>,
 }
 
 /**
- * Who has the same numbers as in the previous list, so their breakdown cannot have changed and need not be
- * fetched again. "Points dropping" is left out: it describes the coming Monday, not the results held now.
+ * Who has the same numbers as in last week's list, so their breakdown cannot have changed and need not be
+ * fetched again. `previous` must be the list exactly one week before. Anyone who had points dropping is always
+ * fetched: an old result can leave the week an equal one arrives, which leaves every other number the same.
  */
 export function unchangedIds(
   kind: Kind,
@@ -148,11 +149,13 @@ export function unchangedIds(
 ): string[] {
   if (!previous.stats || !current.stats) return [];
   const cols = kind === 'singles' ? [0, 1, 2, 3, 4, 6] : [0, 1, 3];
+  const dropping = kind === 'singles' ? 5 : 2;
   const sig = (stats: number[]) => cols.map((c) => stats[c]).join(',');
   const before = new Map<string, string | null>();
   previous.players.forEach(([, surname, first, country], i) => {
     const k = personKey(surname, first, country);
-    before.set(k, before.has(k) ? null : sig(previous.stats![i]));
+    const stats = previous.stats![i];
+    before.set(k, before.has(k) || stats[dropping] !== 0 ? null : sig(stats));
   });
   return current.players.flatMap(([, surname, first, country], i) => {
     const id = current.ids[i];

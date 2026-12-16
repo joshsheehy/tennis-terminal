@@ -98,6 +98,15 @@ def finish():
     state = json.load(open(STATE))
     folder = state['folder']
     problems = []
+    try:
+        tally = json.load(open(os.path.join(folder, 'status.json')))
+    except OSError:
+        sys.exit('Not uploaded: the pull in Chrome has not finished (no status.json). Wait for window.__rb.finished.')
+    for kind, t in tally.items():
+        # A breakdown's rank is ATP's current one. If it disagrees with this week's directory, ATP has not caught up.
+        print(f"{kind}: {t['fetched']} fetched, {t['mismatch']} with a different rank")
+        if t['mismatch'] > max(3, t['fetched'] * 0.02):
+            problems.append(f'{kind}: breakdowns do not match the {state["listDate"]} ranking yet; try again later')
     for kind in ('singles', 'doubles'):
         directory = load(folder, f'dir-{kind}.json', 'players')
         covered = {r['id'] for r in load(folder, f'bd-{kind}-*.json', 'items')} | {r['id'] for r in load(folder, f'bd-{kind}-*.json', 'carry')}

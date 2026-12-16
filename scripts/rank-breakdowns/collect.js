@@ -13,7 +13,7 @@
 (() => {
   const cfg = Object.assign({ listDate: null, token: null, receiver: 'http://127.0.0.1:8791', workers: 3, pauseMs: 200, chunk: 250, skip: {} }, window.__RB_CFG || {});
   if (!/^\d{4}-\d{2}-\d{2}$/.test(cfg.listDate || '')) throw new Error('set window.__RB_CFG.listDate = "YYYY-MM-DD" first');
-  const st = (window.__rb = { phase: 'directory', done: 0, total: 0, carried: 0, sent: 0, errors: [], rankMismatch: 0, aborted: false, finished: false });
+  const st = (window.__rb = { phase: 'directory', done: 0, total: 0, carried: 0, sent: 0, errors: [], rankMismatch: 0, byKind: {}, aborted: false, finished: false });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const post = async (name, body) => {
     const r = await fetch(`${cfg.receiver}/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -84,6 +84,7 @@
         st.carried += carry.length;
         const pending = [];
         let n = 0;
+        const tally = (st.byKind[kind] = { fetched: 0, mismatch: 0 });
         const flush = async (force) => {
           while (pending.length >= cfg.chunk || (force && pending.length)) {
             n += 1;
@@ -98,7 +99,11 @@
               const j = await breakdown(p.id, t);
               if (j === undefined) st.errors.push(`${p.id}/${t}: failed`);
               else if (j) {
-                if (typeof j.Rank === 'number' && j.Rank !== p.rank) st.rankMismatch += 1;
+                tally.fetched += 1;
+                if (typeof j.Rank === 'number' && j.Rank !== p.rank) {
+                  st.rankMismatch += 1;
+                  tally.mismatch += 1;
+                }
                 pending.push({ id: p.id, rank: typeof j.Rank === 'number' ? j.Rank : p.rank, points: typeof j.Points === 'number' ? j.Points : null, events: compact(j) });
               }
             } catch (e) {
@@ -114,6 +119,8 @@
         if (st.aborted) break;
       }
       st.phase = st.aborted ? 'aborted' : 'done';
+      // weekly.py finish reads this: breakdowns are ATP's current week, whatever week the directory was asked for.
+      if (!st.aborted) await post('status', st.byKind);
     } catch (e) {
       st.errors.push(String(e.message || e));
       st.phase = 'failed';

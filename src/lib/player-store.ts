@@ -108,13 +108,14 @@ async function withIds(kind: Kind, rows: DirectoryRow[]) {
   if (!latest) return null;
   const mine = rows.filter((r) => r.kind === kind);
   const entries = (date: string): DirectoryEntry[] => mine.filter((r) => r.list_date === date).map((r) => ({ id: r.atp_id, slug: r.slug, rank: r.rank }));
-  // People matched in earlier weeks, oldest first so the newest match wins.
+  // People matched in the newest earlier directory: it covers a week whose own directory is not uploaded yet.
   const known = new Map<string, string>();
-  for (const date of [...new Set(mine.map((r) => r.list_date))].sort()) {
-    if (date === latest.listDate) continue;
-    const old = await snapshot(kind, date);
-    if (!old) continue;
-    matchIds(old.players, entries(date), true).forEach((id, i) => {
+  const date = [...new Set(mine.map((r) => r.list_date))].filter((d) => d < latest.listDate).sort().pop();
+  const old = date ? await snapshot(kind, date) : null;
+  if (date && old) {
+    // Once this week's directory is in, the older rows are only dropouts: too partial for the looser match.
+    const dir = entries(date);
+    matchIds(old.players, dir, dir.length < old.players.length * 0.95).forEach((id, i) => {
       if (!id) return;
       const [, surname, first, country] = old.players[i];
       known.set(personKey(surname, first, country), id);
@@ -189,12 +190,9 @@ export async function pullPlan() {
     out.sample[kind] = current.players.filter((_, i) => i % step === 0).map(([rank, surname, first]) => [nameKey(`${first} ${surname}`), rank]);
 
     if (Number(current.listDate.slice(8)) <= 7) continue; // first list of the month: fetch everyone
-    const prev = await pool.query<{ d: string }>(
-      `select to_char(max(list_date), 'YYYY-MM-DD') as d from rank_breakdowns
-       where kind = $1 and list_date < $2::date and list_date >= $2::date - 14`,
-      [kind, current.listDate]
-    );
-    const before = prev.rows[0]?.d ? await snapshot(kind, prev.rows[0].d) : null;
+    // Only last week's results can be reused: over a longer gap the missed week's drops are invisible.
+    const lastWeek = new Date(Date.parse(`${current.listDate}T00:00:00Z`) - 7 * 864e5).toISOString().slice(0, 10);
+    const before = await snapshot(kind, lastWeek);
     if (!before) continue;
     const stored = await pool.query<{ atp_id: string }>('select atp_id from rank_breakdowns where kind = $1 and list_date = $2', [kind, before.listDate]);
     const held = new Set(stored.rows.map((r) => r.atp_id));

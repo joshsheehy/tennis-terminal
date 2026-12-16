@@ -1,8 +1,8 @@
 name: Ranking breakdowns due
 
 # The per-result breakdowns can only be read through a real Chrome (scripts/rank-breakdowns/README.md), so
-# nothing here can fetch them. This just fails, which sends the usual GitHub email, when the newest ranking
-# list still has none by Wednesday.
+# nothing here can fetch them. When the newest ranking list still has none by Wednesday, this sends a Telegram
+# message and fails.
 
 on:
   schedule:
@@ -18,6 +18,8 @@ jobs:
         env:
           APP_URL: ${{ secrets.APP_URL }}
           ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           set -euo pipefail
           if [ -z "${APP_URL:-}" ] || [ -z "${ADMIN_SECRET:-}" ]; then echo "Missing APP_URL or ADMIN_SECRET repository secret."; exit 1; fi
@@ -35,6 +37,13 @@ jobs:
           with urllib.request.urlopen(req, timeout=240) as res:
               plan = json.loads(res.read())
           if not plan.get('done'):
-              raise SystemExit(f"No breakdowns yet for the {plan.get('listDate')} ranking list. Tell Claude: do the weekly rank pull.")
+              message = f"No ranking breakdowns yet for the {plan.get('listDate')} list. Tell Claude: do the weekly rank pull."
+              token, chat = os.environ.get('TELEGRAM_BOT_TOKEN'), os.environ.get('TELEGRAM_CHAT_ID')
+              if token and chat:
+                  send = urllib.request.Request(f'https://api.telegram.org/bot{token}/sendMessage',
+                                                data=json.dumps({'chat_id': chat, 'text': message}).encode(),
+                                                headers={'Content-Type': 'application/json'})
+                  urllib.request.urlopen(send, timeout=60).close()
+              raise SystemExit(message)
           print(f"Breakdowns for the {plan.get('listDate')} list are stored.")
           PY

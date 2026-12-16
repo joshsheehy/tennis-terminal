@@ -35,7 +35,7 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps({'receiver': 'tenniscuts-rank-breakdowns', 'token': token}).encode())
     def do_POST(self):
         name = os.path.basename(self.path.strip('/'))
-        if not re.fullmatch(r'(dir|bd)-[a-z]+(-\d+)?', name):
+        if not re.fullmatch(r'status|(dir|bd)-[a-z]+(-\d+)?', name):
             self.send_response(400); self._cors(); self.end_headers(); return
         body = self.rfile.read(int(self.headers.get('content-length', 0)))
         with open(os.path.join(out, name + '.json'), 'wb') as f:

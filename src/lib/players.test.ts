@@ -157,6 +157,13 @@ describe('unchangedIds', () => {
   //            total slam masters other played dropping nextBest
   const before = [[100, 0, 0, 100, 10, 0, 0], [50, 0, 0, 50, 8, 0, 0], [30, 0, 0, 30, 5, 0, 0]];
   const after = [[100, 0, 0, 100, 10, 25, 0], [50, 0, 0, 50, 9, 0, 0], [30, 0, 0, 30, 5, 0, 0]];
+  it('always fetches someone who had points dropping, even if every total came out the same', () => {
+    const dropped = [[100, 0, 0, 100, 10, 16, 0], before[1], before[2]];
+    const current = { players, stats: before, ids: ['A1', 'B2', 'C3'] };
+    expect(unchangedIds('singles', { players, stats: dropped }, current)).toEqual(['B2', 'C3']);
+    const pair = [[395, 29, 8, 0]];
+    expect(unchangedIds('doubles', { players: [players[0]], stats: pair }, { players: [players[0]], stats: [[395, 29, 0, 0]], ids: ['A1'] })).toEqual([]);
+  });
   it('skips only players whose held results cannot have changed', () => {
     const current = { players, stats: after, ids: ['A1', 'B2', null] };
     expect(unchangedIds('singles', { players, stats: before }, current)).toEqual(['A1']);

@@ -9,7 +9,7 @@ player's singles / doubles points, with the Monday it drops). The last 6 weeks a
   search and autofill follow the list on their own. Ids learned in earlier weeks carry into a new list.
 - **Not automatic:** the per-result breakdown. atptour.com refused (403) both a plain script and a
   Playwright-driven Chrome on 2026-12-16, so it is read through the operator's normal Chrome with Claude.
-  `breakdowns-due.yml` fails on Wednesdays if the current list's breakdowns are missing, which emails a reminder.
+  `breakdowns-due.yml` sends a Telegram message on Wednesdays if the current list's breakdowns are missing.
   The hands-off fix is for ATP to give a feed or let the server through.
 
 ## Run it
@@ -20,10 +20,11 @@ Tell Claude Code: **"do the weekly rank pull"**. It runs:
    Mac awake), launches Chrome and prints one line of JavaScript.
 2. Opens `https://www.atptour.com/en/rankings/singles` in a Chrome tab and runs that line; waits for
    `window.__rb.finished`.
-3. `python3 -I weekly.py finish` — refuses to upload if players are missing or ATP shows a different week,
-   otherwise uploads, stops the receiver and confirms what the server holds. Closes the tab.
+3. `python3 -I weekly.py finish` — refuses to upload if the pull did not finish, players are missing, or ATP's
+   breakdowns are not yet on the new week (their rank differs from the directory); otherwise uploads, stops the receiver and confirms what the server holds. Closes the tab.
 
-Only players whose numbers changed since last week are fetched; the rest are carried forward on the server.
+Only players whose numbers changed since last week, or who had points dropping, are fetched; the rest are
+carried forward on the server (only from a list exactly one week old).
 The first list of each month is fetched in full (about 5,200 requests, 30-60 minutes).
 
 A copy of this folder is installed at `~/.config/tenniscuts/rank-pull/`; re-copy it after changing anything here.
