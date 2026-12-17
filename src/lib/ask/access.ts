@@ -66,8 +66,9 @@ export function checkAccess(headers: Headers, userEmail?: string | null): Access
 // the spend limit set in the Anthropic Console.)
 const perHour = () => Number(process.env.ASK_MAX_PER_HOUR ?? 60);
 // Other people's accounts get smaller allowances, per person.
-const publicPerHour = () => Number(process.env.ASK_PUBLIC_PER_HOUR ?? 15);
 const publicPerDay = () => Number(process.env.ASK_PUBLIC_PER_DAY ?? 10);
+// No separate hourly limit for them unless one is set: the daily limit is the cap.
+const publicPerHour = () => Number(process.env.ASK_PUBLIC_PER_HOUR ?? publicPerDay());
 const dailyTokens = () => Number(process.env.ASK_DAILY_TOKENS ?? 600_000);
 const monthlyTokens = () => Number(process.env.ASK_MONTHLY_TOKENS ?? 6_000_000);
 
