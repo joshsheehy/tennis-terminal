@@ -12,9 +12,14 @@ export const connectorEnabled = () => (process.env.ASK_CONNECTOR_TOKEN ?? '').le
 
 export function connectorAuthorized(headers: Headers): boolean {
   if (!connectorEnabled()) return false;
-  const supplied = (headers.get('authorization') ?? '').replace(/^bearer\s+/i, '').trim();
   const sha = (s: string) => createHash('sha256').update(s).digest();
-  return timingSafeEqual(sha(supplied), sha(process.env.ASK_CONNECTOR_TOKEN as string));
+  const expected = sha(process.env.ASK_CONNECTOR_TOKEN as string);
+  // Claude's "API key" sign-in may send the key as a Bearer token or as x-api-key, and a pasted value may already
+  // start with "Bearer ". Accept any of those, never in the URL.
+  const candidates = [headers.get('authorization'), headers.get('x-api-key'), headers.get('api-key')]
+    .map((v) => (v ?? '').replace(/^(bearer\s+)+/i, '').trim())
+    .filter(Boolean);
+  return candidates.some((c) => timingSafeEqual(sha(c), expected));
 }
 
 export const connectorInstructions = (today: string) =>

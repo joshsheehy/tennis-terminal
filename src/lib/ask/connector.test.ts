@@ -26,6 +26,12 @@ describe('connector gate', () => {
     expect(connectorAuthorized(auth(`Bearer ${token}`))).toBe(true);
     expect(connectorAuthorized(auth('Bearer nope'))).toBe(false);
     expect(connectorAuthorized(new Headers())).toBe(false);
+    // other ways Claude's API-key sign-in may send it
+    expect(connectorAuthorized(auth(token))).toBe(true);
+    expect(connectorAuthorized(auth(`Bearer Bearer ${token}`))).toBe(true);
+    expect(connectorAuthorized(new Headers({ 'x-api-key': token }))).toBe(true);
+    expect(connectorAuthorized(new Headers({ 'x-api-key': 'nope', authorization: `Bearer ${token}` }))).toBe(true);
+    expect(connectorAuthorized(new Headers({ 'x-api-key': 'nope' }))).toBe(false);
   });
 });
 
