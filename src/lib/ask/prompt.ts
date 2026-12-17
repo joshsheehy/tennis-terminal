@@ -20,7 +20,7 @@ const PUBLIC_RULE_8 = `8. Personal questions about points ("what am I defending"
    - Singles AND doubles both matter: always report both, never only one. Most Challengers pay points in both.
    - Mention an assumption or caution only when it changes what the player should do, in one short sentence. Never recite the list.
    - Events marked "projected" are last season's event moved 52 weeks because next season's calendar isn't published yet; dates and the event itself may change.
-   - When the answer is about someone other than the person asking, use their name instead of "you".`;
+   - When the answer is about someone other than the person asking, use their name instead of "you" (or "they"); never guess he or she, in the answer or in the follow-up questions.`;
 
 export function buildSystemPrompt(today: string, audience: PromptAudience = 'owner'): string {
   const owner = audience === 'owner';

@@ -63,6 +63,7 @@ export async function runAsk(opts: {
   const messages: Anthropic.MessageParam[] = history.map((t) => ({ role: t.role, content: t.content }));
   const usage: AskUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const used: string[] = [];
+  let retriedEmpty = false;
 
   for (let round = 1; round <= maxRounds; round++) {
     const message = await streamTurn({ system, messages, tools, onText: (text) => onEvent({ type: 'text', text }) });
@@ -78,6 +79,13 @@ export async function runAsk(opts: {
     }
 
     const calls = message.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
+    // The length limit was used up before a single word of answer (long thinking): try once more instead of showing nothing.
+    const wroteText = message.content.some((b) => b.type === 'text' && b.text.trim().length > 0);
+    if (stop === 'max_tokens' && calls.length === 0 && !wroteText && !retriedEmpty) {
+      retriedEmpty = true;
+      round -= 1;
+      continue;
+    }
     if (stop === 'max_tokens' && calls.length === 0) {
       onEvent({ type: 'text', text: '\n\n_(That answer was cut off. Ask me to continue.)_' });
     }

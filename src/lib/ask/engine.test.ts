@@ -97,4 +97,18 @@ describe('runAsk', () => {
     const { events } = await run([reply([{ type: 'text', text: 'Partial' }], 'max_tokens')]);
     expect(events.some((e) => e.type === 'text' && /cut off/.test(e.text))).toBe(true);
   });
+
+  it('tries once more when the length limit is used up before any words', async () => {
+    const { events, seen } = await run([reply([{ type: 'thinking', thinking: '…' }], 'max_tokens'), answer('Here it is')]);
+    expect(seen).toHaveLength(2);
+    expect(events.some((e) => e.type === 'text' && /Here it is/.test(e.text))).toBe(true);
+    expect(events.some((e) => e.type === 'text' && /cut off/.test(e.text))).toBe(false);
+  });
+
+  it('retries an empty cut-off only once', async () => {
+    const empty = reply([{ type: 'thinking', thinking: '…' }], 'max_tokens');
+    const { events, seen } = await run([empty, empty, empty]);
+    expect(seen).toHaveLength(2);
+    expect(events.some((e) => e.type === 'text' && /cut off/.test(e.text))).toBe(true);
+  });
 });
