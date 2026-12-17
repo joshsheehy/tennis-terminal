@@ -11,6 +11,7 @@ export const MENU: MenuCategory[] = [
     blurb: 'What you are defending',
     options: [
       { label: 'What am I defending?', question: 'What am I defending?' },
+      { label: 'Look up another player', question: 'What is ___ defending?', edit: true },
       { label: 'When do my biggest points drop?', question: 'When do my biggest points drop, and how far does my ranking fall if I add nothing?' },
       { label: 'How do ranking points work?', question: 'How do ranking points work, and which of my results count?' },
     ],
@@ -69,14 +70,25 @@ export const MENU: MenuCategory[] = [
 ];
 
 /**
- * The menu for the owner is MENU as written. Everyone else has no saved profile, so the points topic is dropped and
- * every "what would I get into" question starts with the player giving their own ranking.
+ * The menu for the owner is MENU as written. Everyone else has no saved profile, so points questions ask for a
+ * player's name and every "what would I get into" question starts with the player giving their own ranking.
  */
 export function menuFor(owner: boolean): MenuCategory[] {
   if (owner) return MENU;
   const ranked = (q: string) => `I'm ranked ___ in singles and ___ in doubles. ${q}`;
-  return MENU.filter((c) => c.id !== 'ranking').map((c) =>
-    c.id !== 'entries'
+  return MENU.map((c) =>
+    c.id === 'ranking'
+      ? {
+          ...c,
+          blurb: 'What a player is defending',
+          options: [
+            { label: 'What am I defending?', question: 'What am I defending?' },
+            { label: 'Look up a player', question: 'What is ___ defending?', edit: true },
+            { label: 'When do their biggest points drop?', question: 'When do the biggest points drop for ___, and how far does the ranking fall if nothing is added?', edit: true },
+            { label: 'How do ranking points work?', question: 'How do ranking points work, and which results count?' },
+          ],
+        }
+      : c.id !== 'entries'
       ? c
       : {
           ...c,

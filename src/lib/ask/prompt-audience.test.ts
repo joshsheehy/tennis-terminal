@@ -12,8 +12,9 @@ describe('system prompt per audience', () => {
 
   it('public: no saved profile, ask for rankings, and no points questions', () => {
     const p = buildSystemPrompt('2026-12-17', 'public');
-    expect(p).toMatch(/NO saved profile/);
-    expect(p).toMatch(/ask for them in ONE short question/);
+    expect(p).toMatch(/nothing is saved for this player/);
+    expect(p).toMatch(/ask in ONE short question for the name/);
+    expect(p).toMatch(/call player_profile/);
     expect(p).not.toMatch(/call my_profile first/);
     expect(p).not.toMatch(/otherwise the saved profile is used/);
     expect(p.match(/\n8\. /g)).toHaveLength(1);
@@ -25,11 +26,31 @@ describe('menu per audience', () => {
     expect(menuFor(true).map((c) => c.id)).toContain('ranking');
   });
 
-  it('others have no points topic and always give their own ranking first', () => {
+  it('others look players up by name, and always give their own ranking first', () => {
     const m = menuFor(false);
-    expect(m.map((c) => c.id)).not.toContain('ranking');
+    expect(m.find((c) => c.id === 'ranking')!.options.some((o) => o.question === 'What is ___ defending?')).toBe(true);
     const entries = m.find((c) => c.id === 'entries')!;
     expect(entries.options.every((o) => o.edit && o.question.includes('ranked ___'))).toBe(true);
-    expect(JSON.stringify(m)).not.toMatch(/defending|my biggest points/i);
+    expect(JSON.stringify(m)).not.toMatch(/my biggest points/i);
+  });
+});
+
+describe('links and the default season', () => {
+  it('asks for a link on every tournament named, and never an invented one', () => {
+    const p = buildSystemPrompt('2026-12-17');
+    expect(p).toMatch(/Link every tournament you name/);
+    expect(p).toMatch(/Never invent or guess a URL/);
+  });
+
+  it('uses the current season late in the year, with a button for the other one', () => {
+    const late = buildSystemPrompt('2026-12-17');
+    expect(late).toMatch(/use 2026 \(the current season/);
+    expect(late).toMatch(/Show 2025 instead/);
+  });
+
+  it('uses the last full season early in the year', () => {
+    const early = buildSystemPrompt('2026-03-10');
+    expect(early).toMatch(/use 2025 \(the last full season/);
+    expect(early).toMatch(/Show 2026 instead/);
   });
 });

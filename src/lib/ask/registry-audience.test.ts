@@ -32,7 +32,7 @@ beforeEach(async () => {
 describe('what a public (non-owner) account can use', () => {
   it('is not offered the saved-profile tool, and entry_check says rankings must be typed', () => {
     const defs = reg.toolDefinitions('public');
-    expect(defs.map((d) => d.name)).toEqual(['search_tournaments', 'tournament_cuts', 'cuts_by_level', 'entry_check']);
+    expect(defs.map((d) => d.name)).toEqual(['search_tournaments', 'tournament_cuts', 'cuts_by_level', 'player_profile', 'entry_check']);
     expect(defs.find((d) => d.name === 'entry_check')!.description).toMatch(/MUST pass/);
     expect(JSON.stringify(defs)).not.toMatch(/saved profile/i);
   });

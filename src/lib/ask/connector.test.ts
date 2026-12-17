@@ -36,7 +36,7 @@ describe('connector tools', () => {
     const [a, b] = InMemoryTransport.createLinkedPair();
     await Promise.all([server.connect(a), client.connect(b)]);
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['search_tournaments', 'tournament_cuts', 'cuts_by_level', 'my_profile', 'entry_check']);
+    expect(tools.map((t) => t.name)).toEqual(['search_tournaments', 'tournament_cuts', 'cuts_by_level', 'my_profile', 'player_profile', 'entry_check']);
     expect(tools.every((t) => t.annotations?.readOnlyHint)).toBe(true);
     expect(client.getInstructions()).toMatch(/No percentages/);
   });

@@ -54,7 +54,9 @@ Everything is off (404) until these are set on the Railway web service.
 |---|---|
 | `ASK_PLAYER_ATP_ID` | `my_profile` for that player |
 | `ASK_CONNECTOR_TOKEN` (32+ characters) | the connector at `https://tenniscuts.com/api/mcp` |
-| `ASK_ALLOWED_EMAILS` | the Ask tab, for those signed-in accounts only |
+| `ASK_ALLOWED_EMAILS` | the Ask tab, for those signed-in accounts only (the owner: full version with the saved ranking profile) |
+| `ASK_OPEN_TO_ALL=1` | the Ask tab for EVERY signed-in account, with the general tools only (cuts, tournaments, deadlines, look a player up by name; no saved profile). Remove it to close the feature again |
+| `ASK_PUBLIC_PER_DAY` / `ASK_PUBLIC_PER_HOUR` | questions each non-owner account may ask (default 10 a day, 15 an hour) |
 | `ANTHROPIC_API_KEY` | real answers in the Ask tab (billed per use; set a spend limit in the Console first) |
 
 The connector is added in Claude under Customize, Connectors, Add custom connector: URL above, no sign-in, and a

@@ -444,8 +444,12 @@ function describe(e: PlanEvent, rk: Ranks, ev: EventEval, partnerRank: number | 
 
 // ------------------------------------------------------------------ my_profile
 export async function myProfile(a: { player?: string; today?: string }) {
-  const profile = loadProfile(a.player ?? 'josh');
-  const today = a.today ?? new Date().toISOString().slice(0, 10);
+  return profileSummary(loadProfile(a.player ?? 'josh'), a.today);
+}
+
+/** What a player is defending, from any points book (the saved profile, or one built from the stored weekly lists). */
+export function profileSummary(profile: Profile, todayArg?: string) {
+  const today = todayArg ?? new Date().toISOString().slice(0, 10);
   const horizonEnd = addDays(today, 371);
   const section = (tour: 'singles' | 'doubles') => {
     const tp = profile[tour];

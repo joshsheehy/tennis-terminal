@@ -31,12 +31,13 @@ const TOOL_LABEL: Record<string, string> = {
   tournament_cuts: 'Reading its cuts',
   cuts_by_level: 'Comparing cuts',
   my_profile: 'Checking your points',
+  player_profile: 'Looking up the player',
   entry_check: 'Checking what you would get into',
 };
 export const toolLabel = (name: string) => TOOL_LABEL[name] ?? 'Looking that up';
 
 /** Tools whose result the screen draws as a card, so the answer shows a real table instead of paragraphs. */
-export const CARD_TOOLS = new Set(['my_profile', 'entry_check']);
+export const CARD_TOOLS = new Set(['my_profile', 'player_profile', 'entry_check']);
 
 export const MAX_TOOL_RESULT_CHARS = 60_000;
 export const MAX_ROUNDS = 6;
@@ -95,7 +96,9 @@ export async function runAsk(opts: {
         onEvent({ type: 'tool', id: call.id, name: call.name, label: toolLabel(call.name), status: result.ok ? 'done' : 'error', ms: Date.now() - t0 });
         if (result.ok && CARD_TOOLS.has(call.name)) {
           try {
-            onEvent({ type: 'data', tool: call.name, data: JSON.parse(result.text) });
+            const data = JSON.parse(result.text);
+            // a name that matched nobody (or several players) has nothing to draw
+            if (!(call.name === 'player_profile' && data?.found === false)) onEvent({ type: 'data', tool: call.name, data });
           } catch {
             /* the model still gets the text; just no card */
           }

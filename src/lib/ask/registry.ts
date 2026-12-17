@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { cutsByLevel, searchTournaments, tournamentCuts } from './lookup';
 import { primeProfile } from './live-profile';
 import { entryCheck, myProfile } from './planner';
+import { playerProfile } from './player-lookup';
 
 const EVENT = z.enum(['singles', 'doubles']);
 const DRAW = z.enum(['main', 'qualifying']);
@@ -72,6 +73,15 @@ export const ASK_TOOLS: AskTool[] = [
     (a) => myProfile(a)
   ),
   def(
+    'player_profile',
+    "What a NAMED player is defending, found by name in the weekly ATP lists: singles and doubles ranking and points, every result that counts with its drop date, and what expires each month (and the ranking if no new results came in). If the name is ambiguous it returns candidates: ask which one, then call again with their atp_id. Use this whenever the player gives a name.",
+    z.object({
+      name: z.string().min(2).describe('The player name as typed, e.g. "Sheehy" or "Joshua Sheehy"'),
+      atp_id: z.string().regex(/^[A-Za-z0-9]{3,6}$/).optional().describe('ATP id from an earlier candidates list, to pick one of several players'),
+    }),
+    (a) => playerProfile(a)
+  ),
+  def(
     'entry_check',
     "One call for a whole date window: every event with level, surface, deadlines, the last five seasons' real cuts (singles main, qualifying, doubles), and for the player how many of those seasons the ranking would have got in (made out of of, with each season's cut), plus whether it would have made the latest cut. Pass singles_rank / doubles_rank / partner_rank to ask about any rankings; omit them to use the saved profile. Also the tool for calendar and deadline questions, and for the question what would I have got into this year (use from = Jan 1 and to = today: events already played are judged against their real cut). Unpublished weeks are projected from last season and marked.",
     z.object({
@@ -98,7 +108,7 @@ export const ASK_TOOLS: AskTool[] = [
 // my_profile does not exist and entry_check works only on the rankings they type. This is enforced in runTool
 // as well as by what is offered, and the typed-ranking path of entry_check never reads the saved profile.
 export type Audience = 'owner' | 'public';
-const PUBLIC_TOOLS = new Set(['search_tournaments', 'tournament_cuts', 'cuts_by_level', 'entry_check']);
+const PUBLIC_TOOLS = new Set(['search_tournaments', 'tournament_cuts', 'cuts_by_level', 'player_profile', 'entry_check']);
 const PUBLIC_ENTRY_CHECK =
   "One call for a whole date window: every event with level, surface, deadlines, the last five seasons' real cuts (singles main, qualifying, doubles), and how many of those seasons the given rankings would have got in (made out of of, with each season's cut), plus whether they would have made the latest cut. You MUST pass the player's own singles_rank and/or doubles_rank (and partner_rank for doubles): ask the player for them first, nobody's rankings are saved. Also the tool for calendar and deadline questions, and for what would I have got into this year (use from = Jan 1 and to = today). Unpublished weeks are projected from last season and marked.";
 

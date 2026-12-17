@@ -21,13 +21,14 @@ type TourData = {
   points_book: { result: string; points: number; drops: string }[];
   expiring_by_month: { month: string; points_expiring: number; points_left_if_no_new_results: number; projected_rank_if_no_new_results: number | null }[];
 };
-type ProfileData = { player: string; data_as_of: string; singles: TourData; doubles: TourData };
+type ProfileData = { player: string; subject?: string; data_as_of: string; singles: TourData; doubles: TourData };
 
 function DefendingCard({ data }: { data: ProfileData }) {
   const [tour, setTour] = useState<'doubles' | 'singles'>(data.doubles.points >= data.singles.points ? 'doubles' : 'singles');
   const t = data[tour];
   return (
-    <section className={styles.card} aria-label="Points you are defending">
+    <section className={styles.card} aria-label={data.subject ? `Points ${data.subject} is defending` : 'Points you are defending'}>
+      {data.subject ? <h4 className={styles.h}>{data.subject}</h4> : null}
       <div className={styles.seg} role="tablist" aria-label="Tour">
         {(['doubles', 'singles'] as const).map((k) => (
           <button key={k} role="tab" aria-selected={tour === k} className={tour === k ? styles.segOn : ''} onClick={() => setTour(k)}>
@@ -97,7 +98,7 @@ function DefendingCard({ data }: { data: ProfileData }) {
           ))}
         </ul>
       </details>
-      <p className={styles.foot}>Your best 18 results count, and points drop 53 weeks after the tournament week. Ranks are estimates.</p>
+      <p className={styles.foot}>The best 18 results count, and points drop 53 weeks after the tournament week. Ranks are estimates.</p>
     </section>
   );
 }
@@ -287,7 +288,7 @@ function EntriesCard({ data }: { data: EntryData }) {
 
 // ------------------------------------------------------------------ picker
 export function AskCard({ tool, data }: { tool: string; data: unknown }) {
-  if (tool === 'my_profile') return <DefendingCard data={data as ProfileData} />;
+  if (tool === 'my_profile' || tool === 'player_profile') return <DefendingCard data={data as ProfileData} />;
   if (tool === 'entry_check') return <EntriesCard data={data as EntryData} />;
   return null;
 }
