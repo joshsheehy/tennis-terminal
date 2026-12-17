@@ -94,27 +94,58 @@ export const ASK_TOOLS: AskTool[] = [
   ),
 ];
 
+// Two audiences (see access.ts). The owner has a saved ranking profile; everyone else does not, so for them
+// my_profile does not exist and entry_check works only on the rankings they type. This is enforced in runTool
+// as well as by what is offered, and the typed-ranking path of entry_check never reads the saved profile.
+export type Audience = 'owner' | 'public';
+const PUBLIC_TOOLS = new Set(['search_tournaments', 'tournament_cuts', 'cuts_by_level', 'entry_check']);
+const PUBLIC_ENTRY_CHECK =
+  "One call for a whole date window: every event with level, surface, deadlines, the last five seasons' real cuts (singles main, qualifying, doubles), and how many of those seasons the given rankings would have got in (made out of of, with each season's cut), plus whether they would have made the latest cut. You MUST pass the player's own singles_rank and/or doubles_rank (and partner_rank for doubles): ask the player for them first, nobody's rankings are saved. Also the tool for calendar and deadline questions, and for what would I have got into this year (use from = Jan 1 and to = today). Unpublished weeks are projected from last season and marked.";
+
+const toolsFor = (audience: Audience) => (audience === 'owner' ? ASK_TOOLS : ASK_TOOLS.filter((t) => PUBLIC_TOOLS.has(t.name)));
+
 /** Tool definitions in the shape the Messages API wants. */
-export function toolDefinitions(): Anthropic.Tool[] {
-  return ASK_TOOLS.map((t) => {
+export function toolDefinitions(audience: Audience = 'owner'): Anthropic.Tool[] {
+  return toolsFor(audience).map((t) => {
     const { $schema: _ignored, ...input_schema } = z.toJSONSchema(t.schema) as Record<string, unknown>;
     void _ignored;
-    return { name: t.name, description: t.description, input_schema: input_schema as Anthropic.Tool.InputSchema };
+    let description = t.description;
+    if (audience === 'public' && t.name === 'entry_check') {
+      description = PUBLIC_ENTRY_CHECK;
+      // The field help text talks about a saved profile; for everyone else there is none.
+      const props = { ...((input_schema.properties ?? {}) as Record<string, Record<string, unknown>>) };
+      delete props.player;
+      delete props.home;
+      delete props.max_distance_from_home_km;
+      props.singles_rank = { ...props.singles_rank, description: "The player's singles ranking (ask them)" };
+      props.doubles_rank = { ...props.doubles_rank, description: "The player's doubles ranking (ask them)" };
+      props.partner_rank = { ...props.partner_rank, description: "Doubles partner's BEST ranking, singles or doubles (ask the player)" };
+      input_schema.properties = props;
+    }
+    return { name: t.name, description, input_schema: input_schema as Anthropic.Tool.InputSchema };
   });
 }
 
 const USES_PROFILE = new Set(['my_profile', 'entry_check']);
 
 /** Run one tool call the model asked for. Input is checked first; failures come back as text the model can read. */
-export async function runTool(name: string, rawInput: unknown): Promise<{ ok: boolean; text: string }> {
-  const tool = ASK_TOOLS.find((t) => t.name === name);
-  if (!tool) return { ok: false, text: `Error: there is no tool called "${name}".` };
+export async function runTool(name: string, rawInput: unknown, audience: Audience = 'owner'): Promise<{ ok: boolean; text: string }> {
+  const tool = toolsFor(audience).find((t) => t.name === name);
+  if (!tool) {
+    return { ok: false, text: ASK_TOOLS.some((t) => t.name === name) ? `Error: "${name}" is not available for this account (no profile is saved). Ask the player for their rankings instead.` : `Error: there is no tool called "${name}".` };
+  }
   const parsed = tool.schema.safeParse(rawInput ?? {});
   if (!parsed.success) {
     return { ok: false, text: `Error: bad input for ${name}: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ')}` };
   }
+  if (audience === 'public' && name === 'entry_check') {
+    const a = parsed.data as { singles_rank?: number; doubles_rank?: number };
+    if (a.singles_rank == null && a.doubles_rank == null) {
+      return { ok: false, text: "Error: ask the player for their singles ranking and/or doubles ranking first (nothing is saved for them), then call entry_check with singles_rank / doubles_rank." };
+    }
+  }
   try {
-    if (USES_PROFILE.has(name)) await primeProfile();
+    if (audience === 'owner' && USES_PROFILE.has(name)) await primeProfile();
     return { ok: true, text: JSON.stringify(await tool.run(parsed.data as never)) };
   } catch (e) {
     return { ok: false, text: `Error: ${e instanceof Error ? e.message : String(e)}` };

@@ -14,6 +14,7 @@ export type AskLogEntry = {
   answerChars: number;
   error?: string;
   mock?: boolean;
+  audience?: 'owner' | 'public';
 };
 
 export function logAsk(entry: AskLogEntry): void {

@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react';
 
 /**
- * Whether to show the Ask tab: true only for an allowed signed-in account (the server decides). Checked on first
- * load, and again around the account pages so signing in or out updates the tab without a reload.
+ * Whether to show the Ask tab: true only for an account the server allows (the owner, or any signed-in account when
+ * Ask is open to everyone). Checked on first load, and again around the account pages so signing in or out updates
+ * the tab without a reload.
  */
 export function useAskAllowed(pathname: string): boolean {
   const [allowed, setAllowed] = useState(false);

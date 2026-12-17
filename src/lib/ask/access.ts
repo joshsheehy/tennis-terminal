@@ -1,5 +1,10 @@
-// Who may use the assistant, and how much. The feature is OFF unless ASK_ALLOWED_EMAILS (signed-in TennisCuts
-// accounts) or ASK_ACCESS_CODE (local testing) is set, so deploying this code opens nothing by itself.
+// Who may use the assistant, and how much. The feature is OFF unless ASK_ALLOWED_EMAILS (the owner's signed-in
+// TennisCuts account), ASK_OPEN_TO_ALL=1 (every signed-in account) or ASK_ACCESS_CODE (local testing) is set, so
+// deploying this code opens nothing by itself.
+//
+// Two audiences: the owner (ASK_ALLOWED_EMAILS) gets every tool, including their saved ranking profile. Everyone
+// else ("public") gets the general tools only, and no saved profile: nobody else's points book is loaded, so they
+// must never be shown the owner's.
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
@@ -19,30 +24,50 @@ const allowedEmails = () =>
 
 export const accountsConfigured = () => allowedEmails().length > 0;
 
+/** ASK_OPEN_TO_ALL=1: any signed-in TennisCuts account may use Ask (with the general tools). Unset it to close. */
+export const openToAll = () => process.env.ASK_OPEN_TO_ALL === '1';
+
+/** Whether the signed-in account has to be looked up at all. */
+export const accountsActive = () => accountsConfigured() || openToAll();
+
+export type Audience = 'owner' | 'public';
+
 export function emailAllowed(email: string | null | undefined): boolean {
   return Boolean(email) && allowedEmails().includes((email as string).trim().toLowerCase());
 }
 
-export function askEnabled(): boolean {
-  return codeConfigured() || accountsConfigured();
+/** What a signed-in account is allowed to see, or null for none. Signed-out visitors never get access this way. */
+export function accountAudience(email: string | null | undefined): Audience | null {
+  if (emailAllowed(email)) return 'owner';
+  if (openToAll() && email) return 'public';
+  return null;
 }
 
-export type Access = { ok: true; who: string } | { ok: false; status: 401 | 404; error: string };
+export function askEnabled(): boolean {
+  return codeConfigured() || accountsConfigured() || openToAll();
+}
+
+export type Access = { ok: true; who: string; audience: Audience } | { ok: false; status: 401 | 404; error: string };
 
 /** userEmail is the signed-in account's, checked by the caller against the session, never taken from the request. */
 export function checkAccess(headers: Headers, userEmail?: string | null): Access {
   if (!askEnabled()) return { ok: false, status: 404, error: 'Not found.' };
-  if (emailAllowed(userEmail)) return { ok: true, who: 'account' };
+  const audience = accountAudience(userEmail);
+  // Everyone is counted on their own, so one heavy user cannot use up another person's questions.
+  if (audience) return { ok: true, who: audience === 'owner' ? 'account' : `user:${(userEmail as string).trim().toLowerCase()}`, audience };
   if (!codeConfigured()) return { ok: false, status: 404, error: 'Not found.' };
   const supplied = headers.get('x-ask-code') ?? '';
   const ok = timingSafeEqual(sha(supplied), sha(process.env.ASK_ACCESS_CODE as string));
-  return ok ? { ok: true, who: 'code' } : { ok: false, status: 401, error: 'Wrong access code.' };
+  return ok ? { ok: true, who: 'code', audience: 'owner' } : { ok: false, status: 401, error: 'Wrong access code.' };
 }
 
 // ---- limits. Questions per hour is per server process. The token totals are kept in a file locally and in the
 // database in production (usage-db.ts), so a restart or redeploy cannot reset the spending cap. (The hard stop is
 // the spend limit set in the Anthropic Console.)
 const perHour = () => Number(process.env.ASK_MAX_PER_HOUR ?? 60);
+// Other people's accounts get smaller allowances, per person.
+const publicPerHour = () => Number(process.env.ASK_PUBLIC_PER_HOUR ?? 15);
+const publicPerDay = () => Number(process.env.ASK_PUBLIC_PER_DAY ?? 10);
 const dailyTokens = () => Number(process.env.ASK_DAILY_TOKENS ?? 600_000);
 const monthlyTokens = () => Number(process.env.ASK_MONTHLY_TOKENS ?? 6_000_000);
 
@@ -78,11 +103,18 @@ function saveDays(): void {
 
 const monthOf = (day: string) => day.slice(0, 7);
 
+const DAY_MS = 86_400_000;
+
 /** null = allowed, otherwise the reason to say no. */
-export function limitReason(who: string, now = Date.now()): string | null {
-  const recent = (hits.get(who) ?? []).filter((t) => now - t < 3_600_000);
-  hits.set(who, recent);
-  if (recent.length >= perHour()) return 'That is a lot of questions in an hour. Try again in a bit.';
+export function limitReason(who: string, now = Date.now(), audience: Audience = 'owner'): string | null {
+  if (hits.size > 2000) {
+    for (const [k, v] of hits) if (!v.some((t) => now - t < DAY_MS)) hits.delete(k);
+  }
+  const lastDay = (hits.get(who) ?? []).filter((t) => now - t < DAY_MS);
+  hits.set(who, lastDay);
+  const recent = lastDay.filter((t) => now - t < 3_600_000);
+  if (recent.length >= (audience === 'public' ? publicPerHour() : perHour())) return 'That is a lot of questions in an hour. Try again in a bit.';
+  if (audience === 'public' && lastDay.length >= publicPerDay()) return "You've reached today's question limit. It resets tomorrow.";
   const d = loadDays();
   const day = today();
   if ((d[day] ?? 0) >= dailyTokens()) return "Today's usage limit is reached. It resets tomorrow.";

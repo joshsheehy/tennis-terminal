@@ -4,7 +4,7 @@
 
 import type Anthropic from '@anthropic-ai/sdk';
 import { forModel } from './compact';
-import { runTool, toolDefinitions } from './registry';
+import { runTool, toolDefinitions, type Audience } from './registry';
 
 export type AskUsage = { input: number; output: number; cacheRead: number; cacheWrite: number };
 
@@ -52,10 +52,13 @@ export async function runAsk(opts: {
   streamTurn: StreamTurn;
   onEvent: (e: AskEvent) => void;
   maxRounds?: number;
+  /** owner (default) has the saved profile tools; public does not. */
+  audience?: Audience;
 }): Promise<void> {
   const { system, history, streamTurn, onEvent } = opts;
   const maxRounds = opts.maxRounds ?? MAX_ROUNDS;
-  const tools = toolDefinitions();
+  const audience = opts.audience ?? 'owner';
+  const tools = toolDefinitions(audience);
   const messages: Anthropic.MessageParam[] = history.map((t) => ({ role: t.role, content: t.content }));
   const usage: AskUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const used: string[] = [];
@@ -88,7 +91,7 @@ export async function runAsk(opts: {
         used.push(call.name);
         onEvent({ type: 'tool', id: call.id, name: call.name, label: toolLabel(call.name), status: 'running', input: call.input });
         const t0 = Date.now();
-        const result = await runTool(call.name, call.input);
+        const result = await runTool(call.name, call.input, audience);
         onEvent({ type: 'tool', id: call.id, name: call.name, label: toolLabel(call.name), status: result.ok ? 'done' : 'error', ms: Date.now() - t0 });
         if (result.ok && CARD_TOOLS.has(call.name)) {
           try {

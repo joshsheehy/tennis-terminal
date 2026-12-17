@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { accountsConfigured, checkAccess, limitReason, recordQuestion, recordTokens } from '@/lib/ask/access';
+import { accountsActive, checkAccess, limitReason, recordQuestion, recordTokens } from '@/lib/ask/access';
 import { claudeStreamTurn, friendlyClaudeError } from '@/lib/ask/claude';
 import { runAsk, type AskEvent, type AskUsage } from '@/lib/ask/engine';
 import { logAsk } from '@/lib/ask/log';
@@ -10,7 +10,7 @@ import { hydrateUsage, persistUsage } from '@/lib/ask/usage-db';
 import { currentUser, rejectUnsafeWrite } from '@/lib/auth-request';
 
 // Endpoint for the AI assistant. OFF (404) unless it is configured, and it checks on every request that the caller
-// is an allowed signed-in account or holds the access code. It is in PUBLIC_API_PATHS because it does its own check.
+// is a signed-in account that is allowed (the owner, or anyone when ASK_OPEN_TO_ALL=1) or holds the access code. It is in PUBLIC_API_PATHS because it does its own check.
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,7 +24,7 @@ const Body = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const user = accountsConfigured() ? await currentUser(request) : null;
+  const user = accountsActive() ? await currentUser(request) : null;
   const access = checkAccess(request.headers, user?.email);
   if (!access.ok) return NextResponse.json({ ok: false, error: access.error }, { status: access.status });
 
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
     console.error('[ask] usage check failed:', error);
     return NextResponse.json({ ok: false, error: 'Could not check the usage limit. Try again shortly.' }, { status: 503 });
   }
-  const limited = limitReason(access.who);
+  const limited = limitReason(access.who, Date.now(), access.audience);
   if (limited) return NextResponse.json({ ok: false, error: limited }, { status: 429 });
 
   const parsed = Body.safeParse(await request.json().catch(() => null));
@@ -62,7 +62,8 @@ export async function POST(request: NextRequest) {
       const send = (e: AskEvent) => controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
       try {
         await runAsk({
-          system: buildSystemPrompt(new Date().toISOString().slice(0, 10)),
+          system: buildSystemPrompt(new Date().toISOString().slice(0, 10), access.audience),
+          audience: access.audience,
           history,
           streamTurn: mock ? mockStreamTurn() : claudeStreamTurn(),
           onEvent: (e) => {
@@ -75,7 +76,7 @@ export async function POST(request: NextRequest) {
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
         console.error('[ask] failed:', failure);
-        send({ type: 'error', message: friendlyClaudeError(error) });
+        send({ type: 'error', message: friendlyClaudeError(error, access.audience) });
       } finally {
         const spent = usage.input + usage.output + usage.cacheWrite;
         recordTokens(access.who, spent);
@@ -87,6 +88,7 @@ export async function POST(request: NextRequest) {
           rounds,
           usage,
           ms: Date.now() - started,
+          audience: access.audience,
           answerChars: answer.length,
           ...(failure ? { error: failure } : {}),
           ...(mock ? { mock: true } : {}),

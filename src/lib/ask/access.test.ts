@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askEnabled, checkAccess, limitReason, recordQuestion, recordTokens, resetLimits } from './access';
+import { accountAudience, askEnabled, checkAccess, limitReason, recordQuestion, recordTokens, resetLimits } from './access';
 
 const headers = (code?: string) => new Headers(code === undefined ? {} : { 'x-ask-code': code });
 
@@ -88,7 +88,7 @@ describe('signed-in accounts', () => {
   it('lets an allowed account in without a code, and shows nothing to anyone else', () => {
     delete process.env.ASK_ACCESS_CODE;
     process.env.ASK_ALLOWED_EMAILS = 'owner@example.com';
-    expect(checkAccess(new Headers(), 'Owner@Example.com')).toEqual({ ok: true, who: 'account' });
+    expect(checkAccess(new Headers(), 'Owner@Example.com')).toEqual({ ok: true, who: 'account', audience: 'owner' });
     expect(checkAccess(new Headers(), 'someone@example.com')).toMatchObject({ ok: false, status: 404 });
     expect(checkAccess(new Headers({ 'x-ask-code': 'anything-at-all' }))).toMatchObject({ ok: false, status: 404 });
   });
@@ -98,5 +98,63 @@ describe('signed-in accounts', () => {
     delete process.env.ASK_ALLOWED_EMAILS;
     expect(askEnabled()).toBe(false);
     expect(checkAccess(new Headers(), 'owner@example.com')).toMatchObject({ ok: false, status: 404 });
+  });
+});
+
+describe('open to everyone signed in', () => {
+  const env = { ...process.env };
+  beforeEach(() => resetLimits());
+  afterEach(() => {
+    process.env = { ...env };
+  });
+
+  it('is off by default: a signed-in stranger sees nothing', () => {
+    delete process.env.ASK_ACCESS_CODE;
+    process.env.ASK_ALLOWED_EMAILS = 'owner@example.com';
+    delete process.env.ASK_OPEN_TO_ALL;
+    expect(accountAudience('stranger@example.com')).toBeNull();
+    expect(checkAccess(new Headers(), 'stranger@example.com')).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it('turns on with ASK_OPEN_TO_ALL=1 alone, and gives other accounts the public audience', () => {
+    delete process.env.ASK_ACCESS_CODE;
+    delete process.env.ASK_ALLOWED_EMAILS;
+    process.env.ASK_OPEN_TO_ALL = '1';
+    expect(askEnabled()).toBe(true);
+    expect(checkAccess(new Headers(), 'Sam@Example.com')).toEqual({ ok: true, who: 'user:sam@example.com', audience: 'public' });
+  });
+
+  it('keeps the owner as the owner, and signed-out visitors out', () => {
+    delete process.env.ASK_ACCESS_CODE;
+    process.env.ASK_ALLOWED_EMAILS = 'owner@example.com';
+    process.env.ASK_OPEN_TO_ALL = '1';
+    expect(accountAudience('owner@example.com')).toBe('owner');
+    expect(checkAccess(new Headers(), 'owner@example.com')).toMatchObject({ ok: true, audience: 'owner' });
+    expect(checkAccess(new Headers(), null)).toMatchObject({ ok: false, status: 404 });
+    expect(accountAudience(undefined)).toBeNull();
+  });
+
+  it('only the exact flag value opens it', () => {
+    delete process.env.ASK_ACCESS_CODE;
+    delete process.env.ASK_ALLOWED_EMAILS;
+    for (const v of ['0', 'true', '', 'yes']) {
+      process.env.ASK_OPEN_TO_ALL = v;
+      expect(askEnabled()).toBe(false);
+    }
+  });
+
+  it('counts each person on their own, with smaller allowances than the owner', () => {
+    process.env.ASK_PUBLIC_PER_HOUR = '2';
+    process.env.ASK_PUBLIC_PER_DAY = '3';
+    const t = 1_800_000_000_000;
+    recordQuestion('user:a@x.com', t);
+    recordQuestion('user:a@x.com', t);
+    expect(limitReason('user:a@x.com', t + 1000, 'public')).toMatch(/hour/);
+    expect(limitReason('user:b@x.com', t + 1000, 'public')).toBeNull(); // someone else is unaffected
+    expect(limitReason('account', t + 1000, 'owner')).toBeNull(); // so is the owner
+    // an hour later the hourly limit clears, but the day's total still counts
+    recordQuestion('user:a@x.com', t + 3_700_000);
+    expect(limitReason('user:a@x.com', t + 3_800_000, 'public')).toMatch(/today/);
+    expect(limitReason('user:a@x.com', t + 86_400_000 + 4_000_000, 'public')).toBeNull();
   });
 });

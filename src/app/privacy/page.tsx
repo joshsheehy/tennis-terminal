@@ -34,7 +34,7 @@ export default function PrivacyPage() {
         Privacy Policy
       </h1>
       <p className="page-lede" style={{ marginBottom: 28, fontSize: 15 }}>
-        Last updated November 29, 2026. TennisCuts (tenniscuts.com) is a schedule and
+        Last updated December 17, 2026. TennisCuts (tenniscuts.com) is a schedule and
         entry-cutoff tracker for pro tennis. This page explains what we collect, why, and how to
         control it — in plain language, not legalese.
       </p>
@@ -98,6 +98,12 @@ export default function PrivacyPage() {
           <strong>Railway</strong> — our hosting provider. Like virtually any hosted web app, it
           may log standard technical request information (e.g. IP address) for security and
           operational purposes.
+        </p>
+        <p style={pStyle}>
+          <strong>Anthropic</strong> — the AI company behind Claude, which writes the answers in the
+          Ask tab. When you use Ask, the questions you type (and the answers so far in that chat) are
+          sent to Anthropic to produce the reply; please don&apos;t include anything private. We may
+          keep the text of questions, without your name or email, to find and fix wrong answers.
         </p>
         <p style={pStyle}>
           We don&apos;t share your information with anyone else, and we don&apos;t run ads or

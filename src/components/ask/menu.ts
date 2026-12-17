@@ -67,3 +67,24 @@ export const MENU: MenuCategory[] = [
     ],
   },
 ];
+
+/**
+ * The menu for the owner is MENU as written. Everyone else has no saved profile, so the points topic is dropped and
+ * every "what would I get into" question starts with the player giving their own ranking.
+ */
+export function menuFor(owner: boolean): MenuCategory[] {
+  if (owner) return MENU;
+  const ranked = (q: string) => `I'm ranked ___ in singles and ___ in doubles. ${q}`;
+  return MENU.filter((c) => c.id !== 'ranking').map((c) =>
+    c.id !== 'entries'
+      ? c
+      : {
+          ...c,
+          options: [
+            { label: 'The next two months', question: ranked('Which Challengers over the next two months would I get into?'), edit: true },
+            { label: 'Main draws I would have made this year', question: ranked('Which Challenger main draws would I have gotten into this year?'), edit: true },
+            { label: 'A specific month', question: ranked('Which Challengers in ___ would I get into?'), edit: true },
+          ],
+        }
+  );
+}

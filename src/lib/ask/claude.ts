@@ -26,8 +26,12 @@ export function claudeStreamTurn(): StreamTurn {
 }
 
 /** A sentence a player can read, for the failures people actually hit. The real error goes to the server log. */
-export function friendlyClaudeError(e: unknown): string {
+export function friendlyClaudeError(e: unknown, audience: 'owner' | 'public' = 'owner'): string {
   const text = e instanceof Error ? e.message : String(e);
+  // Setup and billing problems are the owner's to fix (the real error is in the server log); others just see this.
+  if (audience === 'public' && (/could not resolve authentication|api key|x-api-key|authentication|credit balance/i.test(text) || e instanceof Anthropic.PermissionDeniedError)) {
+    return 'Ask is unavailable right now. Try again later.';
+  }
   if (/could not resolve authentication|api key|x-api-key|authentication/i.test(text)) {
     return "The assistant isn't connected to Claude yet (no API key is set up on this server).";
   }

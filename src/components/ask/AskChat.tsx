@@ -8,7 +8,7 @@ import { AskCard } from './AskCards';
 import {
   BallMark, IconArrowDown, IconArrowUp, IconCheck, IconChevron, IconClose, IconCopy, IconMenu, IconNewChat, IconPencil, IconRetry, IconStop, TOPIC_ICONS,
 } from './AskIcons';
-import { MENU, type MenuOption } from './menu';
+import { menuFor, type MenuOption } from './menu';
 
 type ToolState = { id: string; label: string; status: 'running' | 'done' | 'error' };
 type Call = { name: string; input: unknown };
@@ -16,6 +16,8 @@ type Card = { tool: string; data: unknown };
 type Msg = { id: string; role: 'user' | 'assistant'; text: string; tools: ToolState[]; calls: Call[]; cards: Card[]; error?: string; done?: boolean };
 
 const CODE_KEY = 'tc_ask_code';
+// Agreed (once, per device) to questions being sent to an AI service. Bump the suffix if the wording changes.
+const CONSENT_KEY = 'tc_ask_ai_consent_v1';
 const NEXT_LINE = /\n*NEXT:[^\n]*$/;
 
 /** The answer without its trailing follow-up line (also hides a half-streamed one). */
@@ -35,8 +37,13 @@ function historyText(m: Msg): string {
   return [visibleText(m.text), lookups].filter(Boolean).join('\n\n');
 }
 
-/** byAccount: the server already recognised an allowed signed-in account, so no access code is asked for. */
-export default function AskChat({ testMode, byAccount }: { testMode: boolean; byAccount: boolean }) {
+/**
+ * byAccount: the server already recognised an allowed signed-in account, so no access code is asked for.
+ * owner: the full version with the saved ranking profile; otherwise the points topics are left out.
+ */
+export default function AskChat({ testMode, byAccount, owner = true }: { testMode: boolean; byAccount: boolean; owner?: boolean }) {
+  const menu = menuFor(owner);
+  const [consent, setConsent] = useState<boolean | null>(null);
   const [code, setCode] = useState<string | null>(null);
   const [codeDraft, setCodeDraft] = useState('');
   const [codeError, setCodeError] = useState('');
@@ -56,8 +63,10 @@ export default function AskChat({ testMode, byAccount }: { testMode: boolean; by
   useEffect(() => {
     try {
       setCode(localStorage.getItem(CODE_KEY) ?? '');
+      setConsent(localStorage.getItem(CONSENT_KEY) === '1');
     } catch {
       setCode('');
+      setConsent(false);
     }
   }, []);
 
@@ -92,7 +101,7 @@ export default function AskChat({ testMode, byAccount }: { testMode: boolean; by
 
   async function send(raw: string, base: Msg[] = msgs) {
     const question = raw.trim();
-    if (!question || busy || (!byAccount && !code)) return;
+    if (!question || busy || (!byAccount && !code) || (byAccount && !consent)) return;
     const history = [...base.filter((m) => !m.error), { role: 'user' as const, text: question, calls: [] as Call[], tools: [], cards: [], id: '' }]
       .map((m) => ({ role: m.role, content: m.role === 'assistant' ? historyText(m as Msg) : m.text }))
       .filter((m) => m.content)
@@ -229,7 +238,33 @@ export default function AskChat({ testMode, byAccount }: { testMode: boolean; by
     stickRef.current = true;
   }
 
-  if (!byAccount && code === null) return <main className={styles.shell} />;
+  if (code === null || consent === null) return <main className={styles.shell} />;
+
+  if (byAccount && !consent) {
+    return (
+      <main className={styles.shell}>
+        <div className={styles.gate}>
+          <BallMark size={52} />
+          <h1 className={styles.gateTitle}>Ask TennisCuts</h1>
+          <p className={styles.gateSub}>
+            Ask uses AI. What you type is sent to Anthropic&apos;s Claude to write the answer, so please don&apos;t include anything private.{' '}
+            <a href="/privacy" target="_blank" rel="noreferrer">Privacy policy</a>
+          </p>
+          <button
+            className={styles.gateBtn}
+            onClick={() => {
+              try {
+                localStorage.setItem(CONSENT_KEY, '1');
+              } catch {}
+              setConsent(true);
+            }}
+          >
+            Agree and continue
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   if (!byAccount && !code) {
     return (
@@ -284,7 +319,7 @@ export default function AskChat({ testMode, byAccount }: { testMode: boolean; by
             <p>Entries, cuts, points and deadlines, straight from TennisCuts data.</p>
             {testMode ? <span className={styles.testPill}>Test mode: scripted answers, not the AI</span> : null}
             <div className={styles.topicRow} role="list" aria-label="Topics">
-              {MENU.map((c) => {
+              {menu.map((c) => {
                 const Icon = TOPIC_ICONS[c.id];
                 return (
                   <button key={c.id} role="listitem" className={styles.topicChip} onClick={() => openMenu(c.id)}>
@@ -435,7 +470,7 @@ export default function AskChat({ testMode, byAccount }: { testMode: boolean; by
               </button>
             </div>
             <nav className={styles.cats}>
-              {MENU.map((c) => {
+              {menu.map((c) => {
                 const open = openCat === c.id;
                 const Icon = TOPIC_ICONS[c.id];
                 return (
