@@ -47,7 +47,6 @@ type Sheet =
   | { kind: 'post' }
   | { kind: 'claim' }
   | { kind: 'menu'; userId: string; name: string }
-  | { kind: 'rename' }
   | { kind: 'remove'; userId: string; name: string };
 
 export default function Partners() {
@@ -143,6 +142,18 @@ export default function Partners() {
 
   return (
     <div className={s.root}>
+      {board.me && (
+        <div className={s.row}>
+          <p className={`${s.muted} ${s.grow}`}>
+            You&apos;re <strong>{board.me.name}</strong>
+            {board.me.rank != null && ` · best rank ${board.me.rank}`}
+          </p>
+          <button type="button" className={s.change} disabled={busy} onClick={() => setSheet({ kind: 'claim' })}>
+            Change
+          </button>
+        </div>
+      )}
+
       {/* The Builder's season timeline: a bar for how many are looking, a ring on your weeks, a dot if asked. */}
       <div className={s.timeline} ref={strip} aria-label="Weeks">
         {months.map((m) => (
@@ -314,17 +325,6 @@ export default function Partners() {
         </div>
       )}
 
-      {board.me && (
-        <div className={s.footer}>
-          <p className={s.muted}>
-            You&apos;re {board.me.name}{board.me.rank != null && ` · best rank ${board.me.rank}`}.
-          </p>
-          <button type="button" className={s.secondary} disabled={busy} onClick={() => setSheet({ kind: 'rename' })}>
-            Not you?
-          </button>
-        </div>
-      )}
-
       {board.admin && <Admin players={board.admin} busy={busy} onRemove={(userId, name) => setSheet({ kind: 'remove', userId, name })} />}
 
       {sheet?.kind === 'post' && (
@@ -332,23 +332,19 @@ export default function Partners() {
           if (!(await act({ action: 'post', week: board.week, eventIds, side }))) setSheet(null);
         }} />
       )}
-      {sheet?.kind === 'claim' && <ClaimSheet busy={busy} act={act} onClose={() => setSheet(null)} />}
-      {sheet?.kind === 'rename' && board.me && (
-        <Modal title="Change your name?" onClose={() => setSheet(null)}>
-          <p className={s.muted}>
-            This takes {board.me.name} off Find partner: your posts, requests and pairings are removed, and anyone you
-            are paired with is told.
-          </p>
-          <button type="button" className={s.primary} disabled={busy} onClick={async () => {
-            if (await act({ action: 'release' })) return;
+      {sheet?.kind === 'claim' && (
+        <ClaimSheet
+          current={board.me?.name ?? null}
+          hasPosts={board.weeks.some((w) => w.mine)}
+          busy={busy}
+          act={act}
+          onClose={() => setSheet(null)}
+          onDone={(message) => {
+            setSheet(null);
+            setNotice(message);
             window.scrollTo({ top: 0 });
-            setNotice('Name removed. Pick the right one.');
-            setSheet({ kind: 'claim' });
-          }}>
-            Pick a different name
-          </button>
-          <button type="button" className={s.secondary} onClick={() => setSheet(null)}>Cancel</button>
-        </Modal>
+          }}
+        />
       )}
       {sheet?.kind === 'remove' && (
         <Modal title={`Remove ${sheet.name}?`} onClose={() => setSheet(null)}>
@@ -442,11 +438,16 @@ function PostSheet({ board, busy, onClose, onPost }: { board: Board; busy: boole
   );
 }
 
-function ClaimSheet({ busy, act, onClose }: {
+function ClaimSheet({ current, hasPosts, busy, act, onClose, onDone }: {
+  /** The name held now, when changing it. */
+  current: string | null;
+  hasPosts: boolean;
   busy: boolean;
   act: (body: Record<string, unknown>) => Promise<{ error: string; code?: string } | null>;
   onClose: () => void;
+  onDone: (notice: string | null) => void;
 }) {
+  const [leaving, setLeaving] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlayerEntry[]>([]);
   const [problem, setProblem] = useState<{ error: string; code?: string; key: string } | null>(null);
@@ -468,7 +469,13 @@ function ClaimSheet({ busy, act, onClose }: {
   }, [query]);
 
   return (
-    <Modal title="Who are you?" onClose={onClose}>
+    <Modal title={current ? 'Change your name' : 'Who are you?'} onClose={onClose}>
+      {current && (
+        <p className={s.muted}>
+          You&apos;re {current}. Pick the right name to switch.
+          {hasPosts && ' Your posts and any pairing under the old name come down.'}
+        </p>
+      )}
       <label className={s.label}>
         Your name
         <input className={s.input} type="search" autoComplete="off" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -480,7 +487,7 @@ function ClaimSheet({ busy, act, onClose }: {
               setReported(false);
               const failed = await act({ action: 'claim', key: p.key });
               if (failed) setProblem({ ...failed, key: p.key });
-              else onClose();
+              else onDone(current && current !== p.name ? `Done. You're ${p.name} now.` : null);
             }}>
             <strong>{p.name}</strong>
             <span className={s.muted}>{p.country} · {rankSummary(p)}</span>
@@ -502,6 +509,15 @@ function ClaimSheet({ busy, act, onClose }: {
         <Link href="/support#partner-rules">Find partner rules</Link>: it must be your own, and anyone who fakes a name or
         mistreats another player is removed. <Link href="/privacy">Privacy</Link>
       </p>
+      {current && (
+        <button type="button" className={`${s.textButton} ${s.danger}`} disabled={busy}
+          onClick={async () => {
+            if (!leaving) return setLeaving(true);
+            if (!(await act({ action: 'release' }))) onDone('You are off Find partner.');
+          }}>
+          {leaving ? 'Tap again to remove your name, posts and pairings' : 'Remove me from Find partner'}
+        </button>
+      )}
     </Modal>
   );
 }

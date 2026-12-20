@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
   try {
     switch (text('action')) {
       case 'claim':
-        await partners.claimPlayer(user.id, text('key').slice(0, 120));
+        await notifyCancelled(await partners.claimPlayer(user.id, text('key').slice(0, 120)));
         break;
       case 'release':
         await notifyCancelled(await partners.releaseClaim(user.id));
