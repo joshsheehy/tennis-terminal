@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { AVAILABLE_SEASONS } from '@/lib/seasons';
 
 import { useMemo, useRef, useState, useEffect, useCallback, useSyncExternalStore } from 'react';
@@ -771,6 +772,9 @@ export default function SwingsView({
             <button className="welcome-skip" onClick={dismissWelcome}>
               Just explore the map
             </button>
+            <Link href="/partners" className="welcome-partner" onClick={dismissWelcome}>
+              Need a doubles partner? Find one ›
+            </Link>
           </div>
         </div>
       )}

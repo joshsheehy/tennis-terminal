@@ -34,7 +34,7 @@ export default function PrivacyPage() {
         Privacy Policy
       </h1>
       <p className="page-lede" style={{ marginBottom: 28, fontSize: 15 }}>
-        Last updated December 17, 2026. TennisCuts (tenniscuts.com) is a schedule and
+        Last updated December 20, 2026. TennisCuts (tenniscuts.com) is a schedule and
         entry-cutoff tracker for pro tennis. This page explains what we collect, why, and how to
         control it — in plain language, not legalese.
       </p>
@@ -63,6 +63,14 @@ export default function PrivacyPage() {
           them only to show them back to you.
         </p>
         <p style={pStyle}>
+          If you use Find partner, we store the name you pick from the ATP ranking list, the weeks,
+          tournaments and side you post, who you ask and who asks you, who you play with, and any
+          blocks or reports. Other players who have picked their own name can see your name, ranking
+          and post while you are looking. A pairing is shown only to the two players in it. You can
+          remove a post at any time, or remove your name altogether. To keep it safe, the site
+          operator can see who has signed up, their email address and any reports.
+        </p>
+        <p style={pStyle}>
           If you turn on push notifications in the TennisCuts iPhone app, we store the device
           token Apple gives us for your phone, linked to your account, so we can send the
           deadline alerts you chose there. Turning push off or signing out removes it.
@@ -87,7 +95,7 @@ export default function PrivacyPage() {
         <h2 style={h2Style}>Who we share it with</h2>
         <p style={pStyle}>
           <strong>Resend</strong> — the email-delivery service that sends alert and sign-in
-          emails (and your expense report, when you ask for it) on our behalf. It processes them only
+          emails (and your expense report, when you ask for it, and Find partner notices) on our behalf. It processes them only
           to deliver those messages.
         </p>
         <p style={pStyle}>
@@ -131,7 +139,7 @@ export default function PrivacyPage() {
         <p style={pStyle}>
           If you have an account, you can delete it any time from{' '}
           <a href="/account">My schedule</a>. That permanently erases your account, your saved
-          tournaments, your expenses and results, and your sign-in records right away. Alert emails are a separate signup
+          tournaments, your expenses and results, anything in Find partner, and your sign-in records right away. Alert emails are a separate signup
           and keep their own unsubscribe link.
         </p>
       </section>

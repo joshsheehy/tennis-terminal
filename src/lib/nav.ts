@@ -25,6 +25,7 @@ export function isNavActive(href: string, pathname: string): boolean {
 // The iOS app's top bar shows the current screen's name instead of the logo.
 export function screenTitle(pathname: string): string {
   if (pathname.startsWith('/expenses')) return 'Expenses'; // under the Saved tab
+  if (pathname.startsWith('/partners')) return 'Find partner';
   const tab = NAV_LINKS.find((l) => isNavActive(l.href, pathname));
   if (tab) return tab.label;
   if (pathname.startsWith('/ask')) return ASK_LINK.label;

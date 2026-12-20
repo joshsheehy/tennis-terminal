@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ASK_LINK, NAV_LINKS, isNavActive, screenTitle } from '@/lib/nav';
 import { useAskAllowed } from './ask/useAskAllowed';
+import FindPartnerButton from './partners/FindPartnerButton';
 
 function showsBrandInApp(pathname: string) {
   return pathname === '/' || pathname.startsWith('/schedule');
@@ -59,6 +60,7 @@ export default function SiteNav() {
           </Link>
         ))}
       </div>
+      <FindPartnerButton />
       {isDark !== null && (
         <button
           className="site-nav__theme"
