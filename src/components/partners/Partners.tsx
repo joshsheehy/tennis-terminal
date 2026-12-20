@@ -34,7 +34,9 @@ export default function Partners() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const latest = useRef(0);
+  const shown = useRef<string | null>(null);
 
   const load = useCallback(async (wanted: string | null) => {
     const mine = ++latest.current;
@@ -45,6 +47,7 @@ export default function Partners() {
       if (!data.ok || !data.board) throw new Error('load');
       setBoard(data.board);
       setWeek(data.board.week);
+      shown.current = data.board.week;
     } catch {
       if (mine === latest.current) setError('Could not load. Check your connection and try again.');
     }
@@ -52,7 +55,7 @@ export default function Partners() {
 
   useEffect(() => {
     void load(null);
-    const again = () => document.visibilityState === 'visible' && void load(null);
+    const again = () => document.visibilityState === 'visible' && void load(shown.current);
     window.addEventListener('pageshow', again);
     return () => window.removeEventListener('pageshow', again);
   }, [load]);
@@ -62,6 +65,7 @@ export default function Partners() {
     async (body: Record<string, unknown>): Promise<{ error: string; code?: string } | null> => {
       setBusy(true);
       setError(null);
+      setNotice(null);
       try {
         const res = await fetch('/api/partners', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
         if (res.status === 401) {
@@ -117,17 +121,19 @@ export default function Partners() {
             aria-pressed={w.week === board.week}
             onClick={() => {
               setError(null);
+              setNotice(null);
               void load(w.week);
             }}
           >
             <strong>{weekLabel(w.week)}</strong>
-            <span>{w.mine === 'paired' ? 'Paired ✓' : w.mine === 'posted' ? 'Posted ✓' : `${w.looking} looking`}</span>
+            <span>{w.mine === 'paired' ? 'Paired ✓' : w.asking ? `${w.asking} asking you` : w.mine === 'posted' ? 'Posted ✓' : `${w.looking} looking`}</span>
             <small>{timeLeft(w.closesAt)}</small>
           </button>
         ))}
       </div>
 
       {error && <p className={s.error} role="alert">{error}</p>}
+      {notice && <p className={s.notice} role="status">{notice}</p>}
 
       {!board.me && (
         <button type="button" className={s.find} onClick={join}>
@@ -250,7 +256,7 @@ export default function Partners() {
         </>
       )}
 
-      {!board.pair && board.players.length === 0 && open && (
+      {!board.pair && !board.myPost && board.players.length === 0 && open && (
         <div className={s.empty}>
           <strong>Nobody has posted for {label} yet</strong>
           <p className={s.muted}>Post first. Players looking that week will see you.</p>
@@ -276,13 +282,13 @@ export default function Partners() {
       {sheet?.kind === 'claim' && <ClaimSheet busy={busy} act={act} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'menu' && (
         <Modal title={sheet.name} onClose={() => setSheet(null)}>
-          <button type="button" className={s.secondary} onClick={async () => { await act({ action: 'report', userId: sheet.userId, reason: 'not_them' }); setSheet(null); }}>
+          <button type="button" className={s.secondary} onClick={async () => { if (!(await act({ action: 'report', userId: sheet.userId, reason: 'not_them' }))) setNotice('Reported, thanks. We will look into it.'); setSheet(null); }}>
             Report: this isn&apos;t really them
           </button>
-          <button type="button" className={s.secondary} onClick={async () => { await act({ action: 'report', userId: sheet.userId, reason: 'abuse' }); setSheet(null); }}>
+          <button type="button" className={s.secondary} onClick={async () => { if (!(await act({ action: 'report', userId: sheet.userId, reason: 'abuse' }))) setNotice('Reported, thanks. We will look into it.'); setSheet(null); }}>
             Report: abusive behavior
           </button>
-          <button type="button" className={`${s.secondary} ${s.danger}`} onClick={async () => { await act({ action: 'block', userId: sheet.userId }); setSheet(null); }}>
+          <button type="button" className={`${s.secondary} ${s.danger}`} onClick={async () => { if (!(await act({ action: 'block', userId: sheet.userId }))) setNotice(`Blocked. You and ${sheet.name} will not see each other here.`); setSheet(null); }}>
             Block
           </button>
         </Modal>

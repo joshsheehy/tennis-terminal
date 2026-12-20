@@ -18,6 +18,7 @@ details.card summary { cursor: pointer; font-size: 14px; font-weight: 600; min-h
 .muted { margin: 0; font-size: 13px; color: var(--text-muted); line-height: 1.45; }
 .note { font-size: 14px; color: var(--text-muted); }
 .center { text-align: center; }
+.notice { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--brand-soft); color: var(--brand-ink); font-size: 13px; font-weight: 700; }
 .error { margin: 0; font-size: 13px; font-weight: 600; color: var(--status-out); }
 
 .row { display: flex; align-items: center; gap: 8px; }

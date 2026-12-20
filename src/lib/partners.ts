@@ -5,11 +5,11 @@
 
 import type { PoolClient } from 'pg';
 import { ensureAccountTables, listSavedEditionIds, type User } from './accounts';
-import { pool, withTransaction } from './db';
+import { getScheduleForYear, pool, withTransaction } from './db';
 import { getPlayerIndex } from './player-store';
 import { bestRank, matchesKey, nameKey, type PlayerEntry } from './players';
+import { isAvailableSeason } from './seasons';
 import { openWeeks, playerCards, tagsFor, type DoublesHistory, type ListedPlayer, type PlayerCard, type Side, type Tag, type Week } from './partners-core';
-import type { ScheduleRow } from './types';
 
 let ensured: Promise<void> | null = null;
 
@@ -55,11 +55,14 @@ export class PartnerError extends Error {
 export function isPartnerAdmin(email: string | null | undefined): boolean {
   return Boolean(email) && adminEmails().includes((email as string).trim().toLowerCase());
 }
-export const adminEmails = () =>
-  (process.env.PARTNER_ADMIN_EMAILS ?? process.env.ASK_ALLOWED_EMAILS ?? '')
-    .split(',')
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
+export function adminEmails(): string[] {
+  const list = (value?: string) => (value ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const own = list(process.env.PARTNER_ADMIN_EMAILS);
+  if (own.length) return own;
+  // The assistant's allow-list stands in only while it names exactly one account: the owner's.
+  const ask = list(process.env.ASK_ALLOWED_EMAILS);
+  return ask.length === 1 ? ask : [];
+}
 
 // ---------- reading ----------
 
@@ -84,19 +87,11 @@ async function ranker(): Promise<(p: Profile) => number | null> {
   };
 }
 
-async function scheduleRows(from: string): Promise<ScheduleRow[]> {
-  const r = await pool.query<ScheduleRow>(
-    `select te.id as edition_id, t.slug, t.name, t.city, t.country, te.level, te.year,
-            to_char(te.start_date, 'YYYY-MM-DD') as start_date
-       from tournament_editions te join tournaments t on t.id = te.tournament_id
-      where te.status = 'held' and te.start_date >= $1::date - 6 and te.start_date < $1::date + 120`,
-    [from]
-  );
-  return r.rows;
-}
-
+// The same reader /cuts uses, so level corrections and duplicate editions are handled the same way.
 export async function currentWeeks(now = new Date()): Promise<Week[]> {
-  return openWeeks(await scheduleRows(now.toISOString().slice(0, 10)), now);
+  const year = now.getUTCFullYear();
+  const rows = await Promise.all([year, year + 1].filter(isAvailableSeason).map((y) => getScheduleForYear(y)));
+  return openWeeks(rows.flat(), now);
 }
 
 async function doublesHistory(slugs: string[]): Promise<Map<string, DoublesHistory>> {
@@ -122,7 +117,7 @@ async function doublesHistory(slugs: string[]): Promise<Map<string, DoublesHisto
 export type Board = {
   signedIn: boolean;
   me: { name: string; rank: number | null } | null;
-  weeks: Array<{ week: string; looking: number; mine: 'posted' | 'paired' | null; closesAt: string | null }>;
+  weeks: Array<{ week: string; looking: number; mine: 'posted' | 'paired' | null; asking: number; closesAt: string | null }>;
   week: string | null;
   events: Week['events'];
   myPost: { eventIds: string[]; side: Side } | null;
@@ -151,7 +146,17 @@ export async function getBoard(user: User | null, wanted: string | null, now = n
       )).rows
     : [];
   const allWeeks = [...new Set([...pairs.map((p) => p.week), ...weeks.map((w) => w.week)])].sort();
-  const week = wanted && allWeeks.includes(wanted) ? wanted : (weeks[0]?.week ?? allWeeks[0] ?? null);
+  const waiting = new Map<string, number>();
+  if (uid) {
+    const r = await pool.query<{ week: string; n: number }>(
+      `select to_char(week, 'YYYY-MM-DD') as week, count(*)::int as n from partner_requests
+        where to_user = $1 and status = 'pending' group by week`,
+      [uid]
+    );
+    for (const row of r.rows) if (weeks.some((w) => w.week === row.week)) waiting.set(row.week, row.n);
+  }
+  const first = allWeeks.find((w) => waiting.has(w)) ?? weeks[0]?.week ?? allWeeks[0] ?? null;
+  const week = wanted && allWeeks.includes(wanted) ? wanted : first;
   const events = weeks.find((w) => w.week === week)?.events ?? [];
 
   // Posts anyone here may see: not removed accounts, not blocked in either direction.
@@ -199,6 +204,7 @@ export async function getBoard(user: User | null, wanted: string | null, now = n
       week: w,
       looking: posts.filter((p) => p.week === w && p.userId !== uid && stillOpen(p)).length,
       mine: pairs.some((p) => p.week === w) ? 'paired' : posts.some((p) => p.week === w && p.userId === uid && stillOpen(p)) ? 'posted' : null,
+      asking: waiting.get(w) ?? 0,
       closesAt: weeks.find((x) => x.week === w)?.events.map((e) => e.closesAt).sort().pop() ?? null,
     })),
     week,
@@ -239,14 +245,17 @@ export async function getBoard(user: User | null, wanted: string | null, now = n
   };
 }
 
-/** Requests waiting on me, across all weeks, for the badge on the button. */
+/** Requests I can still answer, for the badge on the button. Weeks whose entry has closed do not count. */
 export async function pendingCount(userId: string, now = new Date()): Promise<number> {
   await ensurePartnerTables();
-  const r = await pool.query<{ n: number }>(
-    `select count(*)::int as n from partner_requests where to_user = $1 and status = 'pending' and week > $2::date`,
-    [userId, now.toISOString().slice(0, 10)]
+  const r = await pool.query<{ week: string; n: number }>(
+    `select to_char(week, 'YYYY-MM-DD') as week, count(*)::int as n from partner_requests
+      where to_user = $1 and status = 'pending' group by week`,
+    [userId]
   );
-  return r.rows[0].n;
+  if (!r.rows.length) return 0;
+  const open = new Set((await currentWeeks(now)).map((w) => w.week));
+  return r.rows.reduce((sum, row) => sum + (open.has(row.week) ? row.n : 0), 0);
 }
 
 // ---------- writing ----------

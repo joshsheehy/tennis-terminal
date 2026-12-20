@@ -1951,3 +1951,8 @@ html.in-app .partners-title { display: none; }
   text-align: center;
   text-decoration: none;
 }
+/* Narrow phones: the icon alone, so the button never runs into a screen title. */
+@media (max-width: 374px) {
+  html.in-app .site-nav:not(.site-nav--brand) .site-nav__partner { padding: 0 9px; }
+  html.in-app .site-nav:not(.site-nav--brand) .site-nav__partner-label { display: none; }
+}
