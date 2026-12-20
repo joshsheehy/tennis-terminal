@@ -113,7 +113,7 @@ type Side = {
   main_or_qualifying_record?: Record5 | null;
   entry_record?: Record5 | null;
 };
-type Cuts = { singles_main?: number; singles_qualifying?: number; doubles?: number };
+type Cuts = { singles_main?: number; singles_qualifying?: number; doubles?: number; doubles_qualifying?: number };
 type EntryRow = {
   week_of: string;
   name: string;
@@ -127,7 +127,8 @@ type EntryRow = {
   cuts_by_season?: Record<string, Cuts>;
   page_url: string;
 };
-type EntryData = { window: string; sort?: string; filter?: string; events_total: number; events_before_filter?: number; events: EntryRow[]; projected_events?: number };
+type EntryData = {
+  tournament_asked?: string; window: string; sort?: string; filter?: string; events_total: number; events_before_filter?: number; events: EntryRow[]; projected_events?: number };
 
 /** Green when the ranking got in at least 3 times in 4, amber from about a third, red below that. */
 const recordTone = (r: Record5): Tone => (r.made / r.of >= 0.75 ? 'good' : r.made / r.of >= 0.35 ? 'mid' : 'bad');
@@ -141,7 +142,11 @@ function fact(text: string, eventYear: string, cuts: Record<string, Cuts> | unde
   const year = /\((\d{4})\)/.exec(text)?.[1];
   if (!year || year !== eventYear) return null;
   const c = cuts?.[year];
-  if (side === 'doubles') return { label: text.startsWith('would have got in') ? 'Got in' : 'Missed', tone: text.startsWith('would have got in') ? 'good' : 'bad', cut: c?.doubles ?? null };
+  if (side === 'doubles') {
+    if (text.startsWith('would have got in')) return { label: 'Got in', tone: 'good', cut: c?.doubles ?? null };
+    if (text.startsWith('would have made doubles qual')) return { label: 'Made qualifying', tone: 'mid', cut: c?.doubles_qualifying ?? null };
+    return { label: 'Missed', tone: 'bad', cut: c?.doubles_qualifying ?? c?.doubles ?? null };
+  }
   if (text.startsWith('would have made main')) return { label: 'Made main draw', tone: 'good', cut: c?.singles_main ?? null };
   if (text.startsWith('would have made qual')) return { label: 'Made qualifying', tone: 'mid', cut: c?.singles_qualifying ?? null };
   return { label: 'Missed', tone: 'bad', cut: c?.singles_qualifying ?? c?.singles_main ?? null };
@@ -195,7 +200,10 @@ function EventRow({ e, byDeadline }: { e: EntryRow; byDeadline: boolean }) {
   const played = Boolean(fs || fd);
   const dl = e.next_deadline;
   const urgent = dl ? dl.days_left <= 7 : false;
-  const cols = played ? (e.singles ? 2 : 1) : (e.singles ? 2 : 0) + (e.doubles ? 1 : 0);
+  // ATP 500s hold a doubles qualifying draw: show it beside the main draw, two tiles to a row
+  const dblQual = !played && Boolean(e.doubles?.main_or_qualifying_record);
+  const count = played ? (e.singles ? 2 : 1) : (e.singles ? 2 : 0) + (e.doubles ? (dblQual ? 2 : 1) : 0);
+  const cols = count === 4 ? 2 : count;
   return (
     <li className={styles.event}>
       <div className={styles.eventTop}>
@@ -227,7 +235,8 @@ function EventRow({ e, byDeadline }: { e: EntryRow; byDeadline: boolean }) {
             <>
               {e.singles ? <Stat label="Main" rec={e.singles.main_draw_record} /> : null}
               {e.singles ? <Stat label="Quali" rec={e.singles.main_or_qualifying_record} /> : null}
-              {e.doubles ? <Stat label="Doubles" rec={e.doubles.entry_record} /> : null}
+              {e.doubles ? <Stat label={dblQual ? 'Dbls main' : 'Doubles'} rec={e.doubles.entry_record} /> : null}
+              {e.doubles && dblQual ? <Stat label="Dbls quali" rec={e.doubles.main_or_qualifying_record} /> : null}
             </>
           )}
         </div>
@@ -243,20 +252,25 @@ function EntriesCard({ data }: { data: EntryData }) {
   const [from, to] = data.window.split(' to ');
   return (
     <section className={styles.card} aria-label="Events">
-      <header className={styles.cardHead}>
-        <div>
-          <strong>
-            {data.events_total} {data.events_total === 1 ? 'event' : 'events'}
-          </strong>
-          <span>
-            {shortDate(from)} – {shortDate(to)}
-          </span>
-        </div>
-        <div className={styles.tags}>
-          {data.filter ? <span className={styles.filterTag}>{FILTER_LABEL[data.filter] ?? data.filter}</span> : null}
-          {byDeadline ? <span className={styles.filterTag}>Soonest deadline first</span> : null}
-        </div>
-      </header>
+      {/* one named event needs no "1 event" heading, and its search window means nothing to the player */}
+      {data.tournament_asked && data.events_total === 1 ? null : (
+        <header className={styles.cardHead}>
+          <div>
+            <strong>
+              {data.events_total} {data.events_total === 1 ? 'event' : 'events'}
+            </strong>
+            {data.tournament_asked ? null : (
+              <span>
+                {shortDate(from)} – {shortDate(to)}
+              </span>
+            )}
+          </div>
+          <div className={styles.tags}>
+            {data.filter ? <span className={styles.filterTag}>{FILTER_LABEL[data.filter] ?? data.filter}</span> : null}
+            {byDeadline ? <span className={styles.filterTag}>Soonest deadline first</span> : null}
+          </div>
+        </header>
+      )}
 
       {data.events.length === 0 ? <p className={styles.empty}>Nothing matched. Try a wider window.</p> : null}
       {data.events.length > 0 ? (

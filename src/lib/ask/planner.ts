@@ -14,7 +14,7 @@ import {
   simulate, solve, toMs, valuePerPoint, type Cand, type CutBelief, type EventEval, type EventInputs, type NewResult,
   type PlannedForSim, type Profile, type SolveParams,
 } from './model';
-import { mainOrQualifying, matchesShow, nextDeadline, track, verdictFromRecord, type Show } from './entry-filter';
+import { mainOrQualifying, doublesMainOrQualifying, matchesShow, nextDeadline, track, verdictFromRecord, type Show } from './entry-filter';
 import { levelMatches, SITE, ymd } from './lookup';
 
 export type Focus = 'balanced' | 'singles' | 'doubles';
@@ -108,7 +108,7 @@ type PlanEvent = {
 const fromReference = (cut: number | null | undefined, year: number | null, open?: boolean): CutBelief | null =>
   open ? { mean: 99999, sd: 1, open: true, source: `${year ?? 'last'}: draw not full` } : cut != null ? { mean: cut, sd: Math.max(10, cut * 0.18), source: `${year} cut ${cut}` } : null;
 
-type SeasonCuts = { singles_main?: number; singles_qualifying?: number; doubles?: number };
+type SeasonCuts = { singles_main?: number; singles_qualifying?: number; doubles?: number; doubles_qualifying?: number };
 type CutHistory = { sm: number[]; sq: number[]; dm: number[]; years: number[]; byYear: Record<number, SeasonCuts> };
 
 /** Cuts for the last three seasons plus this one (an event already played has its real cut), for a steadier belief than last year alone. */
@@ -138,8 +138,11 @@ async function loadCutHistory(slugs: string[], y1: number): Promise<Map<string, 
       season.singles_qualifying = r.direct;
     }
     else if (r.event_type === 'doubles' && r.draw_type === 'main') {
-      const v = r.adv ?? r.direct;
+      const v = r.adv ?? r.alt ?? r.direct;
       if (v != null) { if (recent) h.dm.push(v); season.doubles = v; }
+    } else if (r.event_type === 'doubles' && r.draw_type === 'qualifying') {
+      const v = r.adv ?? r.alt ?? r.direct;
+      if (v != null) season.doubles_qualifying = v;
     }
     out.set(r.slug, h);
   }
@@ -157,12 +160,23 @@ function fromHistory(values: number[]): CutBelief | null {
 
 type LoadStats = { considered: number; projectedFromLastYear: number; noCutData: number; noCoordinates: number; unknownLevel: number; deadlinePassed: number; filteredOut: number };
 
-async function loadEvents(a: Required<Pick<PlanArgs, 'from' | 'to' | 'today'>> & PlanArgs, weeks: string[], lookup = false): Promise<{ events: PlanEvent[]; stats: LoadStats }> {
+const words = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+/** Every word asked for starts a word of the tournament's name, city or slug. */
+export function namesTournament(query: string, t: { name: string; city?: string | null; slug: string }): boolean {
+  const have = words(`${t.name} ${t.city ?? ''} ${t.slug}`);
+  const asked = words(query);
+  return asked.length > 0 && asked.every((w) => have.some((h) => h.startsWith(w)));
+}
+
+async function loadEvents(a: Required<Pick<PlanArgs, 'from' | 'to' | 'today'>> & PlanArgs & { tournament?: string }, weeks: string[], lookup = false): Promise<{ events: PlanEvent[]; stats: LoadStats }> {
   const stats: LoadStats = { considered: 0, projectedFromLastYear: 0, noCutData: 0, noCoordinates: 0, unknownLevel: 0, deadlinePassed: 0, filteredOut: 0 };
   const y0 = Number(a.from.slice(0, 4));
   const y1 = Number(a.to.slice(0, 4));
   const levels = a.levels?.length ? a.levels : defaultLevelsFor(a);
   const home = a.home ?? DEFAULT_HOME;
+  // a tournament asked for by name is found at any level
+  const wanted = (r: { level: string; name: string; city?: string | null; slug: string }) => (a.tournament ? namesTournament(a.tournament, r) : levelMatches(r.level, levels));
 
   type Row = Awaited<ReturnType<typeof getScheduleForYear>>[number];
   type Src = { r: Row; start: string; projected: boolean; refYear: number };
@@ -172,7 +186,7 @@ async function loadEvents(a: Required<Pick<PlanArgs, 'from' | 'to' | 'today'>> &
     refsByYear.set(y, await loadReferenceCutoffs(y));
     for (const r of await getScheduleForYear(y)) {
       const d = ymd(r.start_date);
-      if (d >= a.from && d <= a.to && levelMatches(r.level, levels)) src.push({ r, start: d, projected: false, refYear: y });
+      if (d >= a.from && d <= a.to && wanted(r)) src.push({ r, start: d, projected: false, refYear: y });
     }
   }
 
@@ -184,7 +198,7 @@ async function loadEvents(a: Required<Pick<PlanArgs, 'from' | 'to' | 'today'>> &
   const prev = y1 - 1;
   refsByYear.set(prev, refsByYear.get(prev) ?? (await loadReferenceCutoffs(prev)));
   for (const r of await getScheduleForYear(prev)) {
-    if (!levelMatches(r.level, levels) || have.has(r.slug)) continue;
+    if (!wanted(r) || have.has(r.slug)) continue;
     const shifted = addDays(ymd(r.start_date), 364);
     if (shifted < a.from || shifted > a.to || Number(shifted.slice(0, 4)) !== y1) continue;
     if (shifted <= a.today) continue; // the past is history, never projected
@@ -301,6 +315,8 @@ export type EntryArgs = PlanArgs & {
   sort?: 'date' | 'value' | 'deadline';
   show?: Show;
   top?: number;
+  /** One tournament by name or city (e.g. "Dallas Open"): every level is searched and only it is returned. */
+  tournament?: string;
 };
 
 /** The last season with a number for this draw. */
@@ -314,6 +330,61 @@ function lastSeason(history: Record<number, SeasonCuts>, key: keyof SeasonCuts):
 }
 
 /**
+ * Doubles entry is the two players' best rankings added together, so against a real cut the partner has to be
+ * ranked (cut - your best ranking) or better. Given for the main draw and, where the event holds one (ATP 500),
+ * the doubles qualifying draw. partner_must_be_ranked is null when your own ranking is already past that cut.
+ */
+export function partnerNeeded(history: Record<number, SeasonCuts>, myBest: number | null) {
+  if (myBest == null) return null;
+  const need = (cut: number | undefined) => (cut == null ? null : { cut, partner_must_be_ranked: cut - myBest >= 1 ? cut - myBest : null });
+  const by_season = Object.keys(history)
+    .map(Number)
+    .sort((x, y) => y - x)
+    .flatMap((year) => {
+      const main = need(history[year].doubles);
+      const qualifying = need(history[year].doubles_qualifying);
+      return main || qualifying ? [{ year, main, qualifying }] : [];
+    });
+  return by_season.length ? { latest: by_season[0], by_season } : null;
+}
+
+type SummaryRow = {
+  name?: string;
+  next_deadline?: { draw: string; date: string; days_left: number } | null;
+  singles: { against_latest_cut: string } | null;
+  doubles: { against_latest_cut: string; partner_needed: ReturnType<typeof partnerNeeded> } | null;
+};
+
+/** Totals across the listed events, against each one's latest real cut. Counted here so the AI never counts rows. */
+export function summarize(rows: SummaryRow[]) {
+  const singles = rows.flatMap((r) => (r.singles && r.singles.against_latest_cut !== 'no data' ? [r.singles.against_latest_cut] : []));
+  const doubles = rows.flatMap((r) => (r.doubles && r.doubles.against_latest_cut !== 'no data' ? [r.doubles.against_latest_cut] : []));
+  // the lowest-ranked partner that still got in, per event, by main draw or (ATP 500) qualifying
+  const needs = rows.flatMap((r) => {
+    const latest = r.doubles?.partner_needed?.latest;
+    return latest ? [Math.max(latest.main?.partner_must_be_ranked ?? 0, latest.qualifying?.partner_must_be_ranked ?? 0)] : [];
+  });
+  // the next two closing dates, each with exactly the events it belongs to
+  const closing = new Map<string, { date: string; draw: string; days_left: number; events: string[] }>();
+  for (const r of rows) {
+    const n = r.next_deadline;
+    if (!n || !r.name) continue;
+    const key = `${n.date} ${n.draw}`;
+    const g = closing.get(key) ?? { date: n.date, draw: n.draw, days_left: n.days_left, events: [] };
+    g.events.push(r.name);
+    closing.set(key, g);
+  }
+  const dates = [...new Set([...closing.values()].map((g) => g.date))].sort().slice(0, 2);
+  const closing_next = [...closing.values()].filter((g) => dates.includes(g.date)).sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    ...(closing_next.length ? { closing_next } : {}),
+    ...(singles.length ? { singles: { events_with_a_cut: singles.length, made_main_draw: singles.filter((t) => t.startsWith('would have made main')).length, made_at_least_qualifying: singles.filter((t) => t.startsWith('would have made')).length } } : {}),
+    ...(doubles.length ? { doubles: { events_with_a_cut: doubles.length, got_in_with_the_partner_used: doubles.filter((t) => !t.startsWith('would not')).length } } : {}),
+    ...(needs.length ? { by_partner_ranking: { events_with_a_doubles_cut: needs.length, gets_into: [50, 100, 150, 200, 300, 500].map((p) => ({ partner_ranked: p, events: needs.filter((n) => p <= n).length })) } } : {}),
+  };
+}
+
+/**
  * THE answer to "what would I get into": calendar, deadlines, the last three seasons of real cuts and, for a
  * ranking, the chances in singles and doubles. One call covers a whole window.
  */
@@ -323,7 +394,8 @@ export async function entryCheck(args: EntryArgs) {
   const a = typed ? args : withProfileDefaults(args);
   const today = a.today ?? new Date().toISOString().slice(0, 10);
   const from = a.from ?? today;
-  const to = a.to ?? addDays(from, 84);
+  // a named tournament may be months away: look a full year ahead for its next edition
+  const to = a.to ?? addDays(from, a.tournament ? 371 : 84);
   const profile = typed ? null : loadProfile(a.player ?? 'josh');
   const weeks: string[] = [];
   for (let w = mondayOf(from); w <= to; w = addDays(w, 7)) weeks.push(w);
@@ -335,7 +407,10 @@ export async function entryCheck(args: EntryArgs) {
   const { events, stats } = await loadEvents({ ...a, levels, from, to, today }, weeks, true);
   const weights = profile ? focusWeights(profile, a.focus ?? 'balanced', from > today ? from : today) : { wS: 1, wD: 1 };
 
-  const rows = events.map((e) => {
+  const rows = events.map((raw) => {
+    // only ATP 500s hold a doubles qualifying draw; a stray number on any other level is not an entry route
+    const history = raw.level === 'ATP 500' ? raw.history : Object.fromEntries(Object.entries(raw.history).map(([y, c]) => [y, { ...c, doubles_qualifying: undefined }]));
+    const e = { ...raw, history };
     const rk = profile
       ? ranksOn(profile, addDays(e.monday, -21) > today ? addDays(e.monday, -21) : today, [], [])
       : { rankS: args.singles_rank ?? null, rankD: args.doubles_rank ?? null, ptsS: 0, ptsD: 0 };
@@ -351,10 +426,16 @@ export async function entryCheck(args: EntryArgs) {
     const mainRecord = track(e.history, (s) => s.singles_main, rk.rankS, year);
     const eitherRecord = track(e.history, mainOrQualifying, rk.rankS, year);
     const doublesRecord = track(e.history, (s) => s.doubles, team, year);
+    const hasDoublesQualifying = Object.values(e.history).some((c) => c.doubles_qualifying != null);
+    const doublesEitherRecord = hasDoublesQualifying ? track(e.history, doublesMainOrQualifying, team, year) : null;
+    const lastDblQual = lastSeason(e.history, 'doubles_qualifying');
     const open = Boolean(e.inputs.singlesMain?.open || e.inputs.singlesQual?.open); // draw not full: an open draw is judged by the model
     const modelVerdict = !e.inputs.singlesMain && !e.inputs.singlesQual ? 'no cut on record'
       : ev.pMain >= 0.75 ? 'likely main draw' : either >= 0.75 ? 'likely at least qualifying' : either >= 0.35 ? 'borderline' : 'unlikely';
-    const doublesShare = doublesRecord ? doublesRecord.made / doublesRecord.of : 0;
+    // whichever record is kinder: main draw alone, or main-or-qualifying over the seasons that have both
+    const share = (t: typeof doublesRecord) => (t ? t.made / t.of : 0);
+    const bestDoubles = share(doublesEitherRecord) > share(doublesRecord) ? doublesEitherRecord : doublesRecord;
+    const doublesShare = share(bestDoubles);
 
     const singles = rk.rankS == null ? null : {
       your_rank: rk.rankS,
@@ -370,11 +451,16 @@ export async function entryCheck(args: EntryArgs) {
       your_best_rank: bestRank(rk.rankS, rk.rankD),
       partner_best_rank: partner,
       team_ranking: team,
+      partner_needed: partnerNeeded(e.history, bestRank(rk.rankS, rk.rankD)),
       verdict: !e.inputs.doublesMain ? 'no cut on record'
         : e.inputs.doublesMain.open || !doublesRecord ? (ev.pDoubles >= 0.75 ? 'likely in' : ev.pDoubles >= 0.35 ? 'borderline' : 'unlikely')
-          : doublesRecord.of >= 2 && doublesShare >= 0.75 ? 'likely in' : doublesShare >= 0.35 ? 'borderline' : 'unlikely',
+          : (bestDoubles?.of ?? 0) >= 2 && doublesShare >= 0.75 ? 'likely in' : doublesShare >= 0.35 ? 'borderline' : 'unlikely',
       entry_record: doublesRecord,
-      against_latest_cut: !lastDbl ? 'no data' : team <= lastDbl.cut ? `would have got in (${lastDbl.year})` : `would not have got in (${lastDbl.year})`,
+      ...(doublesEitherRecord ? { main_or_qualifying_record: doublesEitherRecord } : {}),
+      against_latest_cut: !lastDbl && !lastDblQual ? 'no data'
+        : lastDbl && team <= lastDbl.cut ? `would have got in (${lastDbl.year})`
+          : lastDblQual && lastDblQual.year >= (lastDbl?.year ?? 0) && team <= lastDblQual.cut ? `would have made doubles qualifying (${lastDblQual.year})`
+            : `would not have got in (${(lastDbl ?? lastDblQual)!.year})`,
       expected_points: round(ev.eDoubles),
     };
     const home = a.home ?? (profile ? DEFAULT_HOME : null);
@@ -402,14 +488,15 @@ export async function entryCheck(args: EntryArgs) {
 
   return {
     window: `${from} to ${to}`,
-    levels,
+    ...(a.tournament ? { tournament_asked: a.tournament, ...(rows.length === 0 ? { not_found: 'No tournament by that name has an edition in this window. Try the city name, or search_tournaments.' } : {}) } : { levels }),
     rankings_used: typed
       ? { singles: args.singles_rank ?? 'not given', doubles: args.doubles_rank ?? 'not given', partner_best: args.partner_rank ?? 'same as the player' }
       : { from: `${profile!.player}'s profile (${profile!.fetched}), projected to each entry date as points expire`, partner_best: a.partner_rank ?? 'same as the player' },
     how_to_read:
-      'cuts_by_season are real cuts (lower number = harder to get in): singles_main, singles_qualifying, doubles (combined team ranking). main_draw_record, main_or_qualifying_record (singles) and entry_record (doubles) say in how many of the last five seasons on record this ranking would have got in: made out of of, with the cut for each season listed. That is the evidence to quote ("would have made the main draw in 2 of the last 5 years"); there are no percentages. against_latest_cut is the same fact for the latest season only (for an event already played this season, that is the real cut from this season). Past seasons are not a guarantee. Doubles team ranking = each player\'s best ranking (singles or doubles) added together. No cut predictions are used.',
+      'cuts_by_season are real cuts (lower number = harder to get in): singles_main, singles_qualifying, doubles (combined team ranking, main draw), doubles_qualifying (ATP 500 only; doubles main_or_qualifying_record counts it). main_draw_record, main_or_qualifying_record (singles) and entry_record (doubles) say in how many of the last five seasons on record this ranking would have got in: made out of of, with the cut for each season listed. That is the evidence to quote ("would have made the main draw in 2 of the last 5 years"); there are no percentages. against_latest_cut is the same fact for the latest season only (for an event already played this season, that is the real cut from this season). Past seasons are not a guarantee. Doubles team ranking = each player\'s best ranking (singles or doubles) added together. No cut predictions are used. summary holds the totals across all the events looked up (latest real cut each): quote those numbers, never count events yourself.',
     sort: a.sort ?? 'date',
     events_total: shown.length,
+    summary: summarize(rows.map((x) => x.row)),
     ...((a.show ?? 'all') !== 'all' ? { filter: a.show, events_before_filter: rows.length } : {}),
     ...(shown.length > top ? { truncated: `showing ${top} of ${shown.length}; narrow the dates or levels` } : {}),
     events: shown.slice(0, top).map((x) => x.row),

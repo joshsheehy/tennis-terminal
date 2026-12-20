@@ -102,7 +102,8 @@ export async function runAsk(opts: {
         const t0 = Date.now();
         const result = await runTool(call.name, call.input, audience);
         onEvent({ type: 'tool', id: call.id, name: call.name, label: toolLabel(call.name), status: result.ok ? 'done' : 'error', ms: Date.now() - t0 });
-        if (result.ok && CARD_TOOLS.has(call.name)) {
+        // the model can say a sentence is enough (show_table: false), so not every lookup puts a table on the screen
+        if (result.ok && CARD_TOOLS.has(call.name) && (call.input as { show_table?: boolean } | null)?.show_table !== false) {
           try {
             const data = JSON.parse(result.text);
             // a name that matched nobody (or several players) has nothing to draw

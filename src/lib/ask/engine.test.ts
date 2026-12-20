@@ -111,4 +111,13 @@ describe('runAsk', () => {
     expect(seen).toHaveLength(2);
     expect(events.some((e) => e.type === 'text' && /cut off/.test(e.text))).toBe(true);
   });
+
+  it('leaves the table off when the model says a sentence is enough', async () => {
+    vi.mocked(runTool).mockResolvedValue({ ok: true, text: '{"events":[]}' });
+    const quiet = reply([{ type: 'tool_use', id: 'q1', name: 'entry_check', input: { show_table: false } }], 'tool_use');
+    const { events } = await run([quiet, answer('No.')]);
+    expect(events.filter((e) => e.type === 'data')).toHaveLength(0);
+    const loud = await run([toolCall(), answer('Here.')]);
+    expect(loud.events.filter((e) => e.type === 'data')).toHaveLength(1);
+  });
 });

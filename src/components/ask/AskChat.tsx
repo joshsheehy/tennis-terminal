@@ -24,7 +24,8 @@ const NEXT_LINE = /\n*NEXT:[^\n]*$/;
 const visibleText = (text: string) => text.replace(/\n*NEXT:[\s\S]*$/, '').trimEnd();
 const followupsOf = (text: string): string[] => {
   const m = NEXT_LINE.exec(text.trimEnd());
-  return m ? m[0].replace(/^\s*NEXT:\s*/, '').split('|').map((s) => s.trim()).filter(Boolean).slice(0, 3) : [];
+  // a button shows plain words: keep a link's text, drop its address
+  return m ? m[0].replace(/^\s*NEXT:\s*/, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').split('|').map((s) => s.trim()).filter(Boolean).slice(0, 3) : [];
 };
 const uid = () => Math.random().toString(36).slice(2, 10);
 

@@ -58,3 +58,10 @@ describe('nextDeadline', () => {
     expect(nextDeadline(dl, '2026-12-20')).toBeNull();
   });
 });
+
+describe('a filtered list agrees with the latest real cut', () => {
+  it('leaves out an event missed at the latest cut, however good the older seasons were', () => {
+    expect(matchesShow(row('unlikely', 'no data', 'likely in', 'would not have got in (2026)'), 'doubles_in')).toBe(false);
+    expect(matchesShow(row('likely main draw', 'would not have got in (2026)'), 'singles_main_draw')).toBe(false);
+  });
+});

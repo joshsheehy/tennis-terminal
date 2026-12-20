@@ -6,7 +6,7 @@ describe('system prompt per audience', () => {
   it('owner: the saved profile is the person asking', () => {
     const p = buildSystemPrompt('2026-12-17', 'owner');
     expect(p).toMatch(/The saved profile is the person you are talking to/);
-    expect(p).toMatch(/call my_profile first/);
+    expect(p).toMatch(/Call my_profile ONLY when the question is about their points/);
     expect(buildSystemPrompt('2026-12-17')).toBe(p);
   });
 
@@ -15,7 +15,7 @@ describe('system prompt per audience', () => {
     expect(p).toMatch(/nothing is saved for this player/);
     expect(p).toMatch(/ask in ONE short question for the name/);
     expect(p).toMatch(/call player_profile/);
-    expect(p).not.toMatch(/call my_profile first/);
+    expect(p).not.toMatch(/Call my_profile ONLY/);
     expect(p).not.toMatch(/otherwise the saved profile is used/);
     expect(p.match(/\n8\. /g)).toHaveLength(1);
   });
@@ -52,5 +52,18 @@ describe('links and the default season', () => {
     const early = buildSystemPrompt('2026-03-10');
     expect(early).toMatch(/use 2025 \(the last full season/);
     expect(early).toMatch(/Show 2026 instead/);
+  });
+});
+
+describe('answering the question that was asked', () => {
+  it('points a named tournament and a partner question at the right lookup, for both audiences', () => {
+    for (const who of ['owner', 'public'] as const) {
+      const p = buildSystemPrompt('2026-12-20', who);
+      expect(p).toMatch(/call entry_check with tournament set to that name, and nothing else/);
+      expect(p).toMatch(/you cannot pick or name a person/);
+      expect(p).toMatch(/https:\/\/tenniscuts\.com\/partners/);
+      expect(p).toMatch(/No fixed template/);
+      expect(p).not.toMatch(/ONE bold lead sentence/);
+    }
   });
 });

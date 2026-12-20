@@ -15,6 +15,10 @@ const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
 const PLAYER = z.string().optional().describe("Leave out. Only the owner's own profile is loaded.");
 const FOCUS = z.enum(['balanced', 'singles', 'doubles']).optional().describe('Which ranking matters more. Default balanced (weights each point by how much it moves that ranking).');
 const LEVELS = z.array(z.string()).optional().describe('Levels to consider, e.g. ["Challenger"]. Default: Challengers (plus ATP tour events only for players near direct-entry range).');
+const SHOW_TABLE = z
+  .boolean()
+  .optional()
+  .describe('The screen draws a table from this lookup. Set false when the player asked something narrow that a sentence or two answers, or the same table is already in this chat.');
 const FILTERS = {
   surfaces: z.array(z.string()).optional().describe('Only these surfaces, e.g. ["Hard","Clay"]'),
   include_countries: z.array(z.string()).optional().describe('Only these countries, e.g. ["United States","Mexico"]'),
@@ -69,7 +73,7 @@ export const ASK_TOOLS: AskTool[] = [
   def(
     'my_profile',
     "The player's current ATP singles and doubles ranking and points, every result that counts with its drop date, what expires each month (and the ranking if no new results came in), and how many events players at the same ranking play per year (2025 benchmark).",
-    z.object({ player: PLAYER }),
+    z.object({ player: PLAYER, show_table: SHOW_TABLE }),
     (a) => myProfile(a)
   ),
   def(
@@ -78,12 +82,13 @@ export const ASK_TOOLS: AskTool[] = [
     z.object({
       name: z.string().min(2).describe('The player name as typed, e.g. "Sheehy" or "Joshua Sheehy"'),
       atp_id: z.string().regex(/^[A-Za-z0-9]{3,6}$/).optional().describe('ATP id from an earlier candidates list, to pick one of several players'),
+      show_table: SHOW_TABLE,
     }),
     (a) => playerProfile(a)
   ),
   def(
     'entry_check',
-    "One call for a whole date window: every event with level, surface, deadlines, the last five seasons' real cuts (singles main, qualifying, doubles), and for the player how many of those seasons the ranking would have got in (made out of of, with each season's cut), plus whether it would have made the latest cut. Pass singles_rank / doubles_rank / partner_rank to ask about any rankings; omit them to use the saved profile. Also the tool for calendar and deadline questions, and for the question what would I have got into this year (use from = Jan 1 and to = today: events already played are judged against their real cut). Unpublished weeks are projected from last season and marked.",
+    "One call for a whole date window: every event with level, surface, deadlines, the last five seasons' real cuts (singles main, qualifying, doubles), and for the player how many of those seasons the ranking would have got in (made out of of, with each season's cut), plus whether it would have made the latest cut. Pass singles_rank / doubles_rank / partner_rank to ask about any rankings; omit them to use the saved profile. Also the tool for calendar and deadline questions, and for the question what would I have got into this year (use from = Jan 1 and to = today: events already played are judged against their real cut). Unpublished weeks are projected from last season and marked. When the player names one event, pass tournament. Each doubles result has partner_needed: how highly ranked a partner would have had to be for the main draw and, at ATP 500s, for doubles qualifying.",
     z.object({
       singles_rank: z.number().int().positive().optional().describe('Singles ranking to check; omit to use the saved profile'),
       doubles_rank: z.number().int().positive().optional().describe('Doubles ranking to check; omit to use the saved profile'),
@@ -93,6 +98,8 @@ export const ASK_TOOLS: AskTool[] = [
         .optional()
         .describe('Narrow the list to what the player asked for: only events whose singles main draw the ranking makes, singles main or qualifying, or doubles entry. Default all.'),
       top: z.number().int().min(1).max(150).optional().describe('Most events to return, default 80'),
+      tournament: z.string().min(2).optional().describe('ONE tournament by name or city, e.g. "Dallas Open". ALWAYS use this when the player names an event: it searches every level over the next year and returns only that event. Leave from/to and levels out.'),
+      show_table: SHOW_TABLE,
       player: PLAYER,
       focus: FOCUS,
       levels: LEVELS,
@@ -110,7 +117,7 @@ export const ASK_TOOLS: AskTool[] = [
 export type Audience = 'owner' | 'public';
 const PUBLIC_TOOLS = new Set(['search_tournaments', 'tournament_cuts', 'cuts_by_level', 'player_profile', 'entry_check']);
 const PUBLIC_ENTRY_CHECK =
-  "One call for a whole date window: every event with level, surface, deadlines, the last five seasons' real cuts (singles main, qualifying, doubles), and how many of those seasons the given rankings would have got in (made out of of, with each season's cut), plus whether they would have made the latest cut. You MUST pass the player's own singles_rank and/or doubles_rank (and partner_rank for doubles): ask the player for them first, nobody's rankings are saved. Also the tool for calendar and deadline questions, and for what would I have got into this year (use from = Jan 1 and to = today). Unpublished weeks are projected from last season and marked.";
+  "One call for a whole date window: every event with level, surface, deadlines, the last five seasons' real cuts (singles main, qualifying, doubles), and how many of those seasons the given rankings would have got in (made out of of, with each season's cut), plus whether they would have made the latest cut. You MUST pass the player's own singles_rank and/or doubles_rank (and partner_rank for doubles): ask the player for them first, nobody's rankings are saved. When the player names one event, pass tournament. Each doubles result has partner_needed: how highly ranked a partner would have had to be for the main draw and, at ATP 500s, for doubles qualifying. Also the tool for calendar and deadline questions, and for what would I have got into this year (use from = Jan 1 and to = today). Unpublished weeks are projected from last season and marked.";
 
 const toolsFor = (audience: Audience) => (audience === 'owner' ? ASK_TOOLS : ASK_TOOLS.filter((t) => PUBLIC_TOOLS.has(t.name)));
 
