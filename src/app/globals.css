@@ -1896,7 +1896,8 @@ html.in-app .get-app { display: none; }
 }
 body:has(.offline-bar) { padding-bottom: calc(var(--tab-h) + var(--bottom-safe) + 40px); }
 
-/* Find partner: the top-bar button (website and app) and the welcome-card line. */
+/* Find partner: the Builder's top-bar button (website and app), the welcome-card line and the note on Saved. */
+.exp-summary__value--new { color: var(--status-out); }
 .site-nav__partner {
   position: relative;
   flex-shrink: 0;
@@ -1950,9 +1951,4 @@ html.in-app .partners-title { display: none; }
   font-weight: 700;
   text-align: center;
   text-decoration: none;
-}
-/* Narrow phones: the icon alone, so the button never runs into a screen title. */
-@media (max-width: 374px) {
-  html.in-app .site-nav:not(.site-nav--brand) .site-nav__partner { padding: 0 9px; }
-  html.in-app .site-nav:not(.site-nav--brand) .site-nav__partner-label { display: none; }
 }

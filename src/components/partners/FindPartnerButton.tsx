@@ -4,14 +4,17 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-// The way into the partner finder, at the right of the top bar. Not one of NAV_LINKS: that list also builds the
-// app's bottom tab bar. The number is how many players are waiting for your answer.
+// The way into the partner finder from the Builder, at the right of its top bar (Saved has its own row, above
+// Expenses). Not one of NAV_LINKS: that list also builds the app's bottom tab bar. The number is how many players
+// are waiting for your answer.
 
 export default function FindPartnerButton() {
   const pathname = usePathname();
   const [count, setCount] = useState(0);
+  const onBuilder = pathname === '/';
 
   useEffect(() => {
+    if (!onBuilder) return;
     let live = true;
     fetch('/api/partners?count=1', { cache: 'no-store' })
       .then((r) => r.json() as Promise<{ count?: number }>)
@@ -20,9 +23,9 @@ export default function FindPartnerButton() {
     return () => {
       live = false;
     };
-  }, [pathname]);
+  }, [onBuilder]);
 
-  if (pathname.startsWith('/partners') || pathname.startsWith('/login') || pathname.startsWith('/offline')) return null;
+  if (!onBuilder) return null;
   return (
     <Link href="/partners" className="site-nav__partner" aria-label={count ? `Find partner, ${count} waiting` : 'Find partner'}>
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

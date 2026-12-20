@@ -7,6 +7,7 @@ import AlertOffer from '@/components/AlertOffer';
 import { GetAppLink, RateAppLink } from '@/components/AppStoreLinks';
 import ReloadOnReturn from '@/components/ReloadOnReturn';
 import SavedTournaments from '@/components/SavedTournaments';
+import { pendingCount } from '@/lib/partners';
 import { alertsTokenForEmail, listSavedEditionIds } from '@/lib/accounts';
 import { currentUserFromCookies } from '@/lib/auth-request';
 import { getEditionsWithCutoffsByIds } from '@/lib/db';
@@ -38,13 +39,15 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const user = await currentUserFromCookies();
   if (!user) redirect('/login?next=/account');
 
-  const [ids, alertsToken, alertPrefs, expenses] = await Promise.all([
+  const [ids, alertsToken, alertPrefs, expenses, asking] = await Promise.all([
     listSavedEditionIds(user.id),
     alertsTokenForEmail(user.email),
     // Only for the alerts offer; a failed lookup just means no offer.
     getAlertPrefsForEmail(user.email).catch(() => null),
     // A failed lookup hides the totals, not the schedule.
     listExpenses(user.id).catch(() => []),
+    // Partner requests waiting on an answer; a failed lookup just shows none.
+    pendingCount(user.id).catch(() => 0),
   ]);
   const spentOn: Record<string, string[]> = {};
   for (const id of new Set(expenses.map((x) => x.editionId))) {
@@ -82,6 +85,14 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
       {/* Any stored preferences — even email switched off — mean they've already chosen. */}
       {alertPrefs && !alertPrefs.exists && <AlertOffer email={user.email} />}
+
+      <Link href="/partners" className="exp-summary">
+        <span className="exp-summary__label">Find partner</span>
+        <span className={`exp-summary__value${asking ? ' exp-summary__value--new' : ''}`}>
+          {asking ? `${asking} asking you` : 'Doubles'}
+        </span>
+        <span aria-hidden="true">›</span>
+      </Link>
 
       <Link href="/expenses" className="exp-summary">
         <span className="exp-summary__label">Expenses</span>
