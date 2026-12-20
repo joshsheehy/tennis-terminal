@@ -2,13 +2,23 @@
 .root button { font-family: inherit; cursor: pointer; }
 .root button:disabled { opacity: 0.6; cursor: default; }
 
-.weeks { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-.weeks::-webkit-scrollbar { display: none; }
-.week { flex: 1 0 82px; display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-strong); line-height: 1.35; }
-.week strong { font-size: 15px; }
-.week span { font-size: 12px; font-weight: 600; }
-.week small { font-size: 11px; }
-.weekOn { background: var(--brand-ink); border-color: var(--brand-ink); color: #fff; }
+.timeline { position: relative; display: flex; align-items: flex-end; gap: 14px; overflow-x: auto; scrollbar-width: none; padding: 8px 10px 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); }
+.timeline::-webkit-scrollbar { display: none; }
+.tlMonth { flex: none; }
+.tlLabel { display: block; margin: 0 0 3px 5px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-faint); }
+.tlWeeks { display: flex; gap: 3px; }
+.tlWeek { position: relative; flex: none; width: 36px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding: 6px 0 3px; border: 0; border-radius: 9px; background: none; }
+.tlBar { width: 20px; border-radius: 4px 4px 2px 2px; background: var(--text-faint); opacity: 0.45; }
+.tlBusy { background: var(--brand-ink); opacity: 0.55; }
+.tlDay { min-width: 28px; padding: 2px 0; border-radius: 7px; font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--text-muted); }
+.tlMine .tlDay { box-shadow: inset 0 0 0 1.5px var(--brand-ink); color: var(--brand-ink); font-weight: 700; }
+.tlOn .tlBar { background: var(--brand-ink); opacity: 1; }
+.tlOn .tlDay { background: var(--brand-ink); color: #fff; box-shadow: none; }
+.tlAsk { position: absolute; top: 2px; right: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--status-out); }
+.weekTitle { margin: 2px 0 0; font-size: 20px; font-weight: 700; color: var(--text-strong); }
+.closing { margin: 2px 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.45; }
+.group { display: flex; flex-direction: column; gap: 6px; }
+.groupTitle { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text-muted); }
 
 .card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 details.card { display: block; }
@@ -55,7 +65,7 @@ details.card summary { cursor: pointer; font-size: 14px; font-weight: 600; min-h
 .tagGood { background: var(--brand-soft); color: var(--brand-ink); }
 .tagWeak { background: var(--lvl-ch-bg); color: var(--lvl-ch); }
 .empty { border: 1.5px dashed var(--border); border-radius: 12px; padding: 24px 18px; text-align: center; font-size: 15px; }
-.footer { margin: 8px 0 0; font-size: 12.5px; color: var(--text-muted); text-align: center; }
+.footer { margin-top: 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 
 .backdrop { position: fixed; inset: 0; z-index: 3000; background: rgba(20, 19, 17, 0.45); display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 .sheet { width: 100%; max-width: 560px; max-height: 85dvh; overflow-y: auto; background: var(--surface); border-radius: 20px 20px 0 0; padding: 14px 18px calc(18px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 10px; }

@@ -42,6 +42,15 @@ export async function notifyUser(userId: string, title: string, body: string): P
   }
 }
 
+export const weekLabel = (week: string) =>
+  new Date(`${week}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+export async function notifyCancelled(ended: Array<{ notify: string; from: string; week: string }>): Promise<void> {
+  for (const gone of ended) {
+    await notifyUser(gone.notify, `${gone.from} cancelled`, `${gone.from} cancelled your pairing for the week of ${weekLabel(gone.week)}.`);
+  }
+}
+
 /** A report goes to the operator, who can remove the player from the Find partner screen. */
 export async function notifyReport(name: string, reason: 'not_them' | 'abuse', reporterEmail: string, adminEmails: string[]): Promise<void> {
   const what = reason === 'not_them' ? 'not really them' : 'abusive behaviour';

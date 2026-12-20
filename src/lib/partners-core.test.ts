@@ -8,32 +8,49 @@ const row = (id: string, level: string, start: string): ScheduleRow =>
 const now = new Date('2026-12-20T12:00:00Z');
 
 describe('openWeeks', () => {
-  it('offers tour and Challenger weeks whose doubles entry is still open', () => {
+  it('offers every event two players can enter, as far ahead as the calendar goes', () => {
     const weeks = openWeeks(
       [
         row('bengaluru', 'Challenger 125', '2027-01-04'),
         row('brisbane', 'ATP 250', '2027-01-04'), // ATP doubles closes 14 days before: Dec 21
         row('monastir', 'ITF M25', '2027-01-04'),
         row('ao', 'Grand Slam', '2027-01-18'),
+        row('aoq', 'Grand Slam Qualifying', '2027-01-11'),
+        row('finals', 'ATP Finals', '2027-11-15'),
         row('old', 'Challenger 50', '2026-12-21'), // closed Dec 14
+        row('rome', 'ATP 1000', '2027-05-10'),
+        row('a', 'Challenger 50', '2027-02-01'),
+        row('b', 'Challenger 50', '2027-02-08'),
+        row('c', 'Challenger 50', '2027-03-01'),
+        row('d', 'Challenger 50', '2027-04-05'),
+        row('e', 'Challenger 50', '2027-10-04'),
       ],
       now
     );
-    expect(weeks.map((w) => w.week)).toEqual(['2027-01-04']);
-    expect(weeks[0].events.map((e) => e.name)).toEqual(['bengaluru', 'brisbane']);
+    expect(weeks.map((w) => w.week)).toEqual([
+      '2027-01-04', '2027-01-18', '2027-02-01', '2027-02-08', '2027-03-01', '2027-04-05', '2027-05-10', '2027-10-04',
+    ]);
+    expect(weeks[0].events.map((e) => [e.name, e.entry])).toEqual([['bengaluru', 'deadline'], ['brisbane', 'deadline'], ['monastir', 'onsite']]);
+    expect(weeks[1].events.map((e) => [e.name, e.entry])).toEqual([['ao', 'approx']]);
     expect(weeks[0].events[0].closesAt).toBe('2026-12-28T17:00:00.000Z');
   });
 
-  it('drops an event once its deadline passes', () => {
-    const rows = [row('bengaluru', 'Challenger 125', '2027-01-04')];
-    expect(openWeeks(rows, new Date('2026-12-28T16:59:00Z'))).toHaveLength(1);
-    expect(openWeeks(rows, new Date('2026-12-28T17:01:00Z'))).toHaveLength(0);
+  it('drops an event once its deadline passes, and an ITF one once its week starts', () => {
+    const rows = [row('bengaluru', 'Challenger 125', '2027-01-04'), row('monastir', 'ITF M25', '2027-01-04')];
+    const names = (at: string) => openWeeks(rows, new Date(at)).flatMap((w) => w.events.map((e) => e.name));
+    expect(names('2026-12-28T16:59:00Z')).toEqual(['bengaluru', 'monastir']);
+    expect(names('2026-12-28T17:01:00Z')).toEqual(['monastir']);
+    expect(names('2027-01-05T00:00:00Z')).toEqual([]);
+  });
+
+  it('leaves out a cancelled event', () => {
+    expect(openWeeks([row('M15 Brisbane (Cancelled)', 'ITF M15', '2027-01-04')], now)).toEqual([]);
   });
 });
 
 const events: WeekEvent[] = [
-  { id: 'e1', slug: 'bengaluru', name: 'Bengaluru', level: 'Challenger 125', country: 'IN', closesAt: '2026-12-28T17:00:00Z' },
-  { id: 'e2', slug: 'noumea', name: 'Nouméa', level: 'Challenger 75', country: 'NC', closesAt: '2026-12-28T17:00:00Z' },
+  { id: 'e1', slug: 'bengaluru', name: 'Bengaluru', level: 'Challenger 125', country: 'IN', closesAt: '2026-12-28T17:00:00Z', entry: 'deadline' },
+  { id: 'e2', slug: 'noumea', name: 'Nouméa', level: 'Challenger 75', country: 'NC', closesAt: '2026-12-28T17:00:00Z', entry: 'deadline' },
 ];
 const history = new Map<string, DoublesHistory>([
   ['bengaluru', { 2026: { doubles: 497 }, 2025: { doubles: 550 }, 2024: { doubles: 374 }, 2023: { doubles: 402 }, 2022: { doubles: 600 } }],

@@ -13,11 +13,31 @@ const LOGIN = '/login?next=/partners';
 const weekLabel = (week: string) => new Date(`${week}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 // Deadlines are set in US Eastern time.
 const dayLabel = (iso: string) => new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/New_York' });
-function timeLeft(iso: string | null): string {
-  if (!iso) return 'closed';
-  const hours = (Date.parse(iso) - Date.now()) / 36e5;
-  if (hours <= 0) return 'closed';
-  return hours < 48 ? `${Math.ceil(hours)}h left` : `${Math.floor(hours / 24)} days left`;
+const monthLabel = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+
+/** The groups a week's events are listed in, biggest first. */
+const GROUPS: Array<{ name: string; test: RegExp }> = [
+  { name: 'Grand Slam', test: /^grand slam/i },
+  { name: 'ATP', test: /^atp/i },
+  { name: 'Challenger', test: /^challenger/i },
+  { name: 'ITF', test: /^itf/i },
+];
+const grouped = (events: Board['events']) =>
+  GROUPS.map((g) => ({ ...g, events: events.filter((e) => g.test.test(e.level)) })).filter((g) => g.events.length);
+
+const closes = (e: Board['events'][number]) =>
+  e.entry === 'onsite' ? 'sign in on site' : `${e.entry === 'approx' ? 'closes about' : 'closes'} ${dayLabel(e.closesAt)}`;
+
+/** One line of closing dates for a week, one per level. */
+function closingLine(events: Board['events']): string {
+  return grouped(events)
+    .map((g) => {
+      const e = [...g.events].sort((a, b) => a.closesAt.localeCompare(b.closesAt))[0];
+      if (e.entry === 'onsite') return `${g.name} on site`;
+      const day = new Date(e.closesAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' });
+      return `${g.name} ${e.entry === 'approx' ? 'about ' : ''}${day}`;
+    })
+    .join(' · ');
 }
 const sideLabel = (side: Side) => (side === 'deuce' ? 'Deuce side' : side === 'ad' ? 'Ad side' : 'Either side');
 const rankLabel = (rank: number | null) => (rank == null ? 'Unranked' : `Best rank ${rank}`);
@@ -26,7 +46,9 @@ const record = (t: Tag) => `${t.name}: in ${t.made} of last ${t.of} years togeth
 type Sheet =
   | { kind: 'post' }
   | { kind: 'claim' }
-  | { kind: 'menu'; userId: string; name: string };
+  | { kind: 'menu'; userId: string; name: string }
+  | { kind: 'rename' }
+  | { kind: 'remove'; userId: string; name: string };
 
 export default function Partners() {
   const [board, setBoard] = useState<Board | null>(null);
@@ -37,6 +59,7 @@ export default function Partners() {
   const [notice, setNotice] = useState<string | null>(null);
   const latest = useRef(0);
   const shown = useRef<string | null>(null);
+  const strip = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async (wanted: string | null) => {
     const mine = ++latest.current;
@@ -59,6 +82,13 @@ export default function Partners() {
     window.addEventListener('pageshow', again);
     return () => window.removeEventListener('pageshow', again);
   }, [load]);
+
+  // Keep the chosen week in view: the timeline runs the whole season.
+  useEffect(() => {
+    const row = strip.current;
+    const on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (row && on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.clientWidth) / 2;
+  }, [week]);
 
   /** Returns the refusal, if any, so a sheet can show it in place. */
   const act = useCallback(
@@ -92,6 +122,7 @@ export default function Partners() {
 
   const label = weekLabel(board.week);
   const open = board.events.length > 0;
+  const months = [...new Set(board.weeks.map((w) => w.week.slice(0, 7)))];
   /** Sign in first, then pick your name. */
   const join = () => (board.signedIn ? setSheet({ kind: 'claim' }) : window.location.assign(LOGIN));
 
@@ -112,24 +143,44 @@ export default function Partners() {
 
   return (
     <div className={s.root}>
-      <div className={s.weeks}>
-        {board.weeks.map((w) => (
-          <button
-            key={w.week}
-            type="button"
-            className={`${s.week} ${w.week === board.week ? s.weekOn : ''}`}
-            aria-pressed={w.week === board.week}
-            onClick={() => {
-              setError(null);
-              setNotice(null);
-              void load(w.week);
-            }}
-          >
-            <strong>{weekLabel(w.week)}</strong>
-            <span>{w.mine === 'paired' ? 'Paired ✓' : w.asking ? `${w.asking} asking you` : w.mine === 'posted' ? 'Posted ✓' : `${w.looking} looking`}</span>
-            <small>{timeLeft(w.closesAt)}</small>
-          </button>
+      {/* The Builder's season timeline: a bar for how many are looking, a ring on your weeks, a dot if asked. */}
+      <div className={s.timeline} ref={strip} aria-label="Weeks">
+        {months.map((m) => (
+          <div key={m} className={s.tlMonth}>
+            <span className={s.tlLabel}>
+              {monthLabel(m)}
+              {m.slice(0, 4) !== months[0].slice(0, 4) && ` ’${m.slice(2, 4)}`}
+            </span>
+            <div className={s.tlWeeks}>
+              {board.weeks.filter((w) => w.week.startsWith(m)).map((w) => {
+                const status = w.mine === 'paired' ? ', you are paired' : w.asking ? ', someone is asking you' : w.mine === 'posted' ? ', you posted' : '';
+                return (
+                  <button
+                    key={w.week}
+                    type="button"
+                    className={`${s.tlWeek} ${w.week === board.week ? s.tlOn : ''} ${w.mine ? s.tlMine : ''}`}
+                    aria-pressed={w.week === board.week}
+                    aria-label={`Week of ${weekLabel(w.week)}, ${w.looking} looking${status}`}
+                    onClick={() => {
+                      setError(null);
+                      setNotice(null);
+                      void load(w.week);
+                    }}
+                  >
+                    <span className={`${s.tlBar} ${w.looking ? s.tlBusy : ''}`} style={{ height: w.looking ? Math.min(18, 5 + w.looking * 3) : 3 }} />
+                    <span className={s.tlDay}>{Number(w.week.slice(8))}</span>
+                    {w.asking > 0 && <span className={s.tlAsk} />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         ))}
+      </div>
+
+      <div>
+        <h2 className={s.weekTitle}>Week of {label}</h2>
+        {open && <p className={s.closing}>Enter by: {closingLine(board.events)}</p>}
       </div>
 
       {error && <p className={s.error} role="alert">{error}</p>}
@@ -209,7 +260,7 @@ export default function Partners() {
           {board.pair.tags.filter((t) => t.of).map((t) => (
             <p key={t.id} className={s.muted}>{record(t)}</p>
           ))}
-          {board.pair.closesAt && <p className={s.muted}>Doubles entry closes {dayLabel(board.pair.closesAt)}.</p>}
+          {open && <p className={s.muted}>Enter by: {closingLine(board.events.filter((e) => board.pair!.eventIds.includes(e.id)))}</p>}
           <p className={s.muted}>Only the two of you can see this.</p>
           <div className={s.row}>
             <button type="button" className={`${s.textButton} ${s.danger}`} disabled={busy} onClick={() => void act({ action: 'unpair', week: board.week })}>
@@ -264,15 +315,17 @@ export default function Partners() {
       )}
 
       {board.me && (
-        <p className={s.footer}>
-          You&apos;re {board.me.name}{board.me.rank != null && ` · best rank ${board.me.rank}`}.{' '}
-          <button type="button" className={s.inline} disabled={busy} onClick={() => window.confirm('Remove your name, posts and pairings from Find partner?') && void act({ action: 'release' })}>
+        <div className={s.footer}>
+          <p className={s.muted}>
+            You&apos;re {board.me.name}{board.me.rank != null && ` · best rank ${board.me.rank}`}.
+          </p>
+          <button type="button" className={s.secondary} disabled={busy} onClick={() => setSheet({ kind: 'rename' })}>
             Not you?
           </button>
-        </p>
+        </div>
       )}
 
-      {board.admin && <Admin players={board.admin} busy={busy} onRemove={(userId) => void act({ action: 'removePlayer', userId })} />}
+      {board.admin && <Admin players={board.admin} busy={busy} onRemove={(userId, name) => setSheet({ kind: 'remove', userId, name })} />}
 
       {sheet?.kind === 'post' && (
         <PostSheet board={board} busy={busy} onClose={() => setSheet(null)} onPost={async (eventIds, side) => {
@@ -280,6 +333,32 @@ export default function Partners() {
         }} />
       )}
       {sheet?.kind === 'claim' && <ClaimSheet busy={busy} act={act} onClose={() => setSheet(null)} />}
+      {sheet?.kind === 'rename' && board.me && (
+        <Modal title="Change your name?" onClose={() => setSheet(null)}>
+          <p className={s.muted}>
+            This takes {board.me.name} off Find partner: your posts, requests and pairings are removed, and anyone you
+            are paired with is told.
+          </p>
+          <button type="button" className={s.primary} disabled={busy} onClick={async () => {
+            if (await act({ action: 'release' })) return;
+            window.scrollTo({ top: 0 });
+            setNotice('Name removed. Pick the right one.');
+            setSheet({ kind: 'claim' });
+          }}>
+            Pick a different name
+          </button>
+          <button type="button" className={s.secondary} onClick={() => setSheet(null)}>Cancel</button>
+        </Modal>
+      )}
+      {sheet?.kind === 'remove' && (
+        <Modal title={`Remove ${sheet.name}?`} onClose={() => setSheet(null)}>
+          <p className={s.muted}>Their posts and pairings go, and that account cannot sign up again.</p>
+          <button type="button" className={s.primary} disabled={busy} onClick={async () => { await act({ action: 'removePlayer', userId: sheet.userId }); setSheet(null); }}>
+            Remove
+          </button>
+          <button type="button" className={s.secondary} onClick={() => setSheet(null)}>Cancel</button>
+        </Modal>
+      )}
       {sheet?.kind === 'menu' && (
         <Modal title={sheet.name} onClose={() => setSheet(null)}>
           <button type="button" className={s.secondary} onClick={async () => { if (!(await act({ action: 'report', userId: sheet.userId, reason: 'not_them' }))) setNotice('Reported, thanks. We will look into it.'); setSheet(null); }}>
@@ -319,20 +398,34 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 function PostSheet({ board, busy, onClose, onPost }: { board: Board; busy: boolean; onClose: () => void; onPost: (ids: string[], side: Side) => void }) {
   const [picked, setPicked] = useState<string[]>(board.myPost?.eventIds ?? board.savedEventIds);
   const [side, setSide] = useState<Side>(board.myPost?.side ?? 'either');
+  const [showItf, setShowItf] = useState(false);
   return (
     <Modal title="Where would you play?" onClose={onClose}>
-      <div className={s.cities}>
-        {board.events.map((e) => {
-          const on = picked.includes(e.id);
-          return (
-            <button key={e.id} type="button" aria-pressed={on} className={`${s.choice} ${on ? s.choiceOn : ''}`}
-              onClick={() => setPicked(on ? picked.filter((id) => id !== e.id) : [...picked, e.id])}>
-              <span>{e.name}</span>
-              <small>{e.level} · closes {dayLabel(e.closesAt)}</small>
-            </button>
-          );
-        })}
-      </div>
+      {grouped(board.events).map((g) => {
+        // ITF weeks run to many events, so they stay folded unless one is already chosen.
+        const folded = g.name === 'ITF' && board.events.length > g.events.length && !showItf && !g.events.some((e) => picked.includes(e.id));
+        return (
+          <div key={g.name} className={s.group}>
+            <h3 className={s.groupTitle}>{g.name}</h3>
+            {folded ? (
+              <button type="button" className={s.secondary} onClick={() => setShowItf(true)}>Show ITF ({g.events.length})</button>
+            ) : (
+              <div className={s.cities}>
+                {g.events.map((e) => {
+                  const on = picked.includes(e.id);
+                  return (
+                    <button key={e.id} type="button" aria-pressed={on} className={`${s.choice} ${on ? s.choiceOn : ''}`}
+                      onClick={() => setPicked(on ? picked.filter((id) => id !== e.id) : [...picked, e.id])}>
+                      <span>{e.name}</span>
+                      <small>{e.level} · {closes(e)}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
       <p className={s.muted}>Your side (optional)</p>
       <div className={s.pairButtons}>
         {(['deuce', 'ad', 'either'] as const).map((v) => (
@@ -344,7 +437,7 @@ function PostSheet({ board, busy, onClose, onPost }: { board: Board; busy: boole
       <button type="button" className={s.primary} disabled={busy || !picked.length} onClick={() => onPost(picked, side)}>
         {picked.length ? 'Post' : 'Pick at least one city'}
       </button>
-      <p className={`${s.muted} ${s.center}`}>It comes down by itself when doubles entry closes.</p>
+      <p className={`${s.muted} ${s.center}`}>It comes down by itself once entry closes.</p>
     </Modal>
   );
 }
@@ -413,7 +506,7 @@ function ClaimSheet({ busy, act, onClose }: {
   );
 }
 
-function Admin({ players, busy, onRemove }: { players: NonNullable<Board['admin']>; busy: boolean; onRemove: (userId: string) => void }) {
+function Admin({ players, busy, onRemove }: { players: NonNullable<Board['admin']>; busy: boolean; onRemove: (userId: string, name: string) => void }) {
   const reported = players.filter((p) => p.reports > 0).length;
   return (
     <details className={s.card}>
@@ -427,7 +520,7 @@ function Admin({ players, busy, onRemove }: { players: NonNullable<Board['admin'
             <strong>{p.name}</strong>
             <p className={s.muted}>{p.email}{p.reports > 0 && ` · ${p.reports} report${p.reports > 1 ? 's' : ''}${p.notThem ? ' (not them)' : ''}`}</p>
           </div>
-          <button type="button" className={`${s.textButton} ${s.danger}`} disabled={busy} onClick={() => window.confirm(`Remove ${p.name}? They cannot sign up again.`) && onRemove(p.userId)}>
+          <button type="button" className={`${s.textButton} ${s.danger}`} disabled={busy} onClick={() => onRemove(p.userId, p.name)}>
             Remove
           </button>
         </div>
