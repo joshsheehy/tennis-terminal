@@ -18,7 +18,11 @@ export function isPrivatePath(path: string): boolean {
   return /^\/(account|expenses)(\/|\?|$)/.test(path);
 }
 
-type WorkerMessage = { type: 'save'; path: string; maxAgeMs?: number } | { type: 'wipe-private' } | { type: 'trim' };
+type WorkerMessage =
+  | { type: 'save'; path: string; maxAgeMs?: number }
+  | { type: 'keep'; files: string[] }
+  | { type: 'wipe-private' }
+  | { type: 'trim' };
 
 /** Sends one job to the service worker and waits for it. False if it couldn't be done. */
 export async function askWorker(message: WorkerMessage, timeoutMs = 30000): Promise<boolean> {
@@ -34,6 +38,16 @@ export async function askWorker(message: WorkerMessage, timeoutMs = 30000): Prom
     };
     worker.postMessage(message, [channel.port2]);
   });
+}
+
+/** Asks the worker to keep the build files this page has loaded so far. */
+export function keepLoadedFiles(): Promise<boolean> {
+  const files = performance
+    .getEntriesByType('resource')
+    .map((entry) => new URL(entry.name, window.location.origin))
+    .filter((url) => url.origin === window.location.origin && /^\/(_next\/static|maplibre)\//.test(url.pathname))
+    .map((url) => url.pathname);
+  return askWorker({ type: 'keep', files });
 }
 
 /**

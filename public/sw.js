@@ -68,11 +68,13 @@ function assetPaths(text) {
   return new Set((text.match(ASSET_RE) || []).map((path) => (path.startsWith('/_next/') ? path : `/_next/${path}`)));
 }
 
+const saveAssets = (text) => saveFiles([...assetPaths(text)]);
+
 // A saved page is only any use with the files it loads.
-async function saveAssets(text) {
+async function saveFiles(paths) {
   const cache = await caches.open(ASSETS);
   await Promise.all(
-    [...assetPaths(text)].map(async (path) => {
+    paths.map(async (path) => {
       try {
         if (await cache.match(path, { ignoreVary: true })) return;
         const response = await fetch(path);
@@ -173,6 +175,15 @@ async function handlePageData(request, url, kind) {
   return Response.error();
 }
 
+// The map's background code is two files, the second loaded by the first where
+// the page can't see it.
+const MAP_FILES = ['/maplibre/maplibre-gl-worker.mjs', '/maplibre/maplibre-gl-shared.mjs'];
+
+function keepable(files) {
+  const built = files.map(String).filter((f) => f.startsWith('/_next/static/'));
+  return files.some((f) => MAP_FILES.includes(f)) ? [...built, ...MAP_FILES] : built;
+}
+
 // Asked for by the page: keep this one for later.
 async function savePage(path, maxAgeMs = 0) {
   const url = new URL(path, self.location.origin);
@@ -240,9 +251,13 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  const { type, path, maxAgeMs } = event.data || {};
+  const { type, path, maxAgeMs, files } = event.data || {};
   const jobs = {
     save: () => savePage(path, maxAgeMs),
+    // Files the open page has loaded. Some (the map's code) are fetched only
+    // when needed, so no saved page names them, and on a first visit they are
+    // loaded before this worker is there to see them.
+    keep: () => saveFiles(keepable(files || [])).then(() => true),
     'wipe-private': () => wipePrivate().then(() => true),
     trim: () => trim().then(() => true),
   };
@@ -287,6 +302,16 @@ self.addEventListener('fetch', (event) => {
     }
     return response;
   };
+  // The map's code must match the library in the build: fresh when possible.
+  if (url.pathname.startsWith('/maplibre/')) {
+    event.respondWith(
+      fetch(request)
+        .then(save)
+        .catch(async () => (await caches.match(request, { ignoreVary: true })) || Response.error())
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(request, { ignoreVary: true }).then((cached) => {
       // Next's build files never change under one name, so a copy is as good

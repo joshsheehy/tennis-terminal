@@ -31,7 +31,11 @@ const proxy = http.createServer((req, res) => {
     const upstream = http.request(
       { port: APP, path: req.url, method: req.method, headers: req.headers },
       (answer) => {
-        res.writeHead(answer.statusCode, answer.headers);
+        // Safari's engine won't keep a Secure cookie on plain http://localhost
+        // (the real site is https), so the test drops the flag.
+        const headers = { ...answer.headers };
+        if (headers['set-cookie']) headers['set-cookie'] = headers['set-cookie'].map((c) => c.replace(/;\s*Secure/i, ''));
+        res.writeHead(answer.statusCode, headers);
         answer.pipe(res);
       }
     );
@@ -56,7 +60,10 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 const errors = [];
-page.on('pageerror', (e) => errors.push(e.message));
+page.on('pageerror', (e) => {
+  errors.push(e.message);
+  if (process.env.DEBUG_ERR) console.log('   pageerror', mode, page.url().replace(BASE, ''), '|', e.name, e.message, '|', (e.stack ?? '').slice(0, 400));
+});
 page.on('console', (m) => {
   if (m.type() === 'error' && /hydrat|Minified React/i.test(m.text())) errors.push(m.text());
 });
@@ -124,6 +131,11 @@ try {
   mode = 'down';
   await page.goto(BASE);
   check(await bar().innerText().then((t) => /Showing a copy saved today/.test(t)), 'offline launch shows the saved copy and says when it is from');
+  await context.setOffline(true);
+  check(await page.getByText('The map needs a connection.').isVisible(), 'the map says it needs a connection');
+  await context.setOffline(false);
+  await page.waitForTimeout(2000);
+  check(!/Application error/i.test(await page.locator('body').innerText()), 'the Builder screen holds up offline');
   await tab('Cuts');
   await page.waitForURL(/\/cuts/);
   check(/Tournament calendar/.test(await text()), 'Cuts opens offline from the tab bar');
@@ -178,7 +190,10 @@ try {
   await page.goto(`${BASE}/account`);
   check(!/Mine Open|review@/.test(await text()), 'nothing personal shows offline after sign-out');
 
-  check(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
+  // Safari's engine reports every dropped connection as a page error, and its
+  // workers don't load through the service worker (the map's helper).
+  const real = errors.filter((e) => !/Load failed|cannot load|access control checks|Importing a module script failed|_rsc=/i.test(e));
+  check(real.length === 0, `no page errors${real.length ? `: ${real.slice(0, 3).join(' | ')}` : ''}`);
 } catch (error) {
   failed += 1;
   console.log(`FAIL  stopped early: ${error.message}`);

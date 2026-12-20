@@ -2,7 +2,7 @@
 
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
-import { SAVED_AHEAD_KEY, askWorker, clearPrivatePages, isAppLike, isPrivatePath } from '@/lib/offline-client';
+import { SAVED_AHEAD_KEY, askWorker, clearPrivatePages, isAppLike, isPrivatePath, keepLoadedFiles } from '@/lib/offline-client';
 
 // Fills the offline copies, in the iOS app and the home-screen version only.
 // Tapping between screens never downloads a whole page, so without this almost
@@ -19,9 +19,14 @@ export default function OfflineSync() {
   useEffect(() => {
     if (!isAppLike() || !('serviceWorker' in navigator) || !navigator.onLine) return;
     const path = search ? `${pathname}?${search}` : pathname;
+    const keep = () => navigator.serviceWorker.ready.then(keepLoadedFiles).catch(() => {});
     navigator.serviceWorker.ready
       .then(() => askWorker({ type: 'save', path, maxAgeMs: isPrivatePath(path) ? 0 : 10 * MINUTE }))
+      .then(keep)
       .catch(() => {});
+    // Again once anything loaded late has arrived.
+    const later = setTimeout(keep, 5000);
+    return () => clearTimeout(later);
   }, [pathname, search]);
 
   // The ones likely to be wanted: saved tournaments and the weeks coming up.
@@ -54,6 +59,8 @@ export default function OfflineSync() {
         await Promise.all([worker(), worker()]);
         if (stopped || failures >= 5) return;
         await askWorker({ type: 'trim' });
+        // Trimming only knows the files saved pages name.
+        await keepLoadedFiles();
         localStorage.setItem(SAVED_AHEAD_KEY, String(Date.now()));
       } catch {
         // No connection: the next launch or return to the app tries again.

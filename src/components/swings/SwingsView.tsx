@@ -2,8 +2,8 @@
 
 import { AVAILABLE_SEASONS } from '@/lib/seasons';
 
-import { useMemo, useRef, useState, useEffect, useCallback } from 'react';
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import { useMemo, useRef, useState, useEffect, useCallback, useSyncExternalStore } from 'react';
+import type { ComponentProps, CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import dynamic from 'next/dynamic';
 import SaveButton from '@/components/SaveButton';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -32,10 +32,26 @@ import type { MapEvent } from './SwingsMap';
 // Owned here so both the Builder (/) and Swings (/swings) routes get the styles.
 import '../../app/swings/swings.css';
 
-const SwingsMap = dynamic(() => import('./SwingsMap'), {
+// The map is nothing without its tiles, which are not kept on the phone, and
+// its code may not be there either. A note in its place.
+function MapUnavailable() {
+  return <div className="swings-map swings-map--loading">The map needs a connection.</div>;
+}
+
+const SwingsMap = dynamic<ComponentProps<typeof import('./SwingsMap').default>>(
+  () => import('./SwingsMap').catch(() => ({ default: MapUnavailable })), {
   ssr: false,
   loading: () => <div className="swings-map swings-map--loading">Loading map…</div>,
 });
+
+function watchConnection(onChange: () => void) {
+  window.addEventListener('online', onChange);
+  window.addEventListener('offline', onChange);
+  return () => {
+    window.removeEventListener('online', onChange);
+    window.removeEventListener('offline', onChange);
+  };
+}
 
 const LOOKAHEAD = 3;
 const MAX_WEEK = 52;
@@ -159,6 +175,7 @@ export default function SwingsView({
   defaultMode?: Mode;
 }) {
   const router = useRouter();
+  const online = useSyncExternalStore(watchConnection, () => navigator.onLine, () => true);
   const pathname = usePathname();
   const params = useSearchParams();
 
@@ -630,20 +647,24 @@ export default function SwingsView({
   return (
     <div className="swings-root">
       <div className="swings-map-wrap">
-        <SwingsMap
-          events={mode === 'build' ? builderMapEvents : exploreEvents}
-          swings={data.swings}
-          visibleSwingIndexes={visibleSwingIndexes}
-          selectedSwingIndex={selectedSwing}
-          onSelectSwing={selectSwing}
-          initialCenter={initialCenter}
-          initialZoom={4}
-          fitPoints={fitPoints}
-          fitNonce={fitNonce}
-          builderActive={mode === 'build'}
-          builderPath={chain.map((e) => [e.latitude!, e.longitude!] as [number, number])}
-          onPickEvent={addStop}
-        />
+        {online ? (
+          <SwingsMap
+            events={mode === 'build' ? builderMapEvents : exploreEvents}
+            swings={data.swings}
+            visibleSwingIndexes={visibleSwingIndexes}
+            selectedSwingIndex={selectedSwing}
+            onSelectSwing={selectSwing}
+            initialCenter={initialCenter}
+            initialZoom={4}
+            fitPoints={fitPoints}
+            fitNonce={fitNonce}
+            builderActive={mode === 'build'}
+            builderPath={chain.map((e) => [e.latitude!, e.longitude!] as [number, number])}
+            onPickEvent={addStop}
+          />
+        ) : (
+          <MapUnavailable />
+        )}
       </div>
 
       {/* Floating glass control cluster over the full-bleed map */}

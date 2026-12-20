@@ -191,8 +191,9 @@ export default function SwingsMap({
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const maplibregl = await import('maplibre-gl');
-      if (cancelled || !containerRef.current || mapRef.current) return;
+      // No connection and not on the phone: leave the map area blank.
+      const maplibregl = await import('maplibre-gl').catch(() => null);
+      if (!maplibregl || cancelled || !containerRef.current || mapRef.current) return;
       mlRef.current = maplibregl;
 
       // MapLibre works out its own worker URL from `import.meta.url`, which
