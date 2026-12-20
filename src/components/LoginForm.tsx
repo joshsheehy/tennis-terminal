@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { accountApi } from '@/lib/account-client';
+import { clearPrivatePages } from '@/lib/offline-client';
 
 // Two steps on one screen: email, then the 6-digit code from the email.
 // No passwords. `next` is already sanitized by the page (safeNextPath).
@@ -39,6 +40,8 @@ export default function LoginForm({ next }: { next: string }) {
       setError(result.error);
       return;
     }
+    // Pages saved for whoever was signed in before must not survive into this account.
+    await clearPrivatePages();
     // Full navigation so every server-rendered page picks up the new cookie.
     window.location.assign(next);
   }

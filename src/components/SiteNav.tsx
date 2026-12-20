@@ -41,7 +41,8 @@ export default function SiteNav() {
       {/* Shown only in the iOS app (CSS), where it replaces the logo. */}
       <span className="site-nav__title">{screenTitle(pathname)}</span>
       <Link href="/" className="site-nav__brand" aria-label="TennisCuts — home">
-        <Image className="site-nav__logo" src="/logo-mark-v2.png" width={24} height={24} alt="" priority />
+        {/* Unoptimized so it is one fixed file, which the offline copy can keep. */}
+        <Image className="site-nav__logo" src="/logo-mark-v2.png" width={24} height={24} alt="" priority unoptimized />
         <span>
           Tennis<span className="site-nav__brand-cut">Cuts</span>
         </span>

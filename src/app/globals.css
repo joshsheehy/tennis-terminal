@@ -1873,3 +1873,25 @@ li + li > .exp-item, li.exp-item + li.exp-item { border-top: 1px solid var(--bor
 .get-app a { color: var(--brand-ink); }
 html.in-app .get-app { display: none; }
 .exp-title__year { font-weight: 500; color: var(--text-muted); white-space: nowrap; }
+
+/* ─── Offline bar ───────────────────────────────────────────────────────────
+   Shown over the bottom of the screen (above the app's tab bar) whenever what
+   is on screen may not be current. The body padding keeps it off the last row. */
+.offline-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--tab-h);
+  z-index: 1999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 16px calc(8px + var(--bottom-safe));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-strong);
+  font-size: 13px;
+  text-align: center;
+}
+body:has(.offline-bar) { padding-bottom: calc(var(--tab-h) + var(--bottom-safe) + 40px); }

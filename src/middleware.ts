@@ -28,6 +28,8 @@ const PUBLIC_API_PATHS = new Set([
   '/api/account',
   // Read-only search over the public schedule (Saved page's Add picker).
   '/api/tournament-search',
+  // The list of pages the app keeps for offline use (adds the signed-in person's saved ones).
+  '/api/offline-pages',
   // Read-only player lookup and ranking breakdowns, from the public weekly ATP lists.
   '/api/player-search',
   '/api/player-breakdown',

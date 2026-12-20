@@ -7,7 +7,8 @@
     "errorPath": "offline.html"
   },
   "ios": {
-    "appendUserAgent": "TennisCutsApp"
+    "appendUserAgent": "TennisCutsApp",
+    "limitsNavigationsToAppBoundDomains": true
   },
   "plugins": {
     "PushNotifications": {

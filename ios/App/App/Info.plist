@@ -26,6 +26,12 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>WKAppBoundDomains</key>
+	<array>
+		<string>tenniscuts.com</string>
+		<string>www.tenniscuts.com</string>
+		<string>localhost</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

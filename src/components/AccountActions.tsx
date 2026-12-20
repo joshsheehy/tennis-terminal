@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { accountApi } from '@/lib/account-client';
+import { clearPrivatePages } from '@/lib/offline-client';
 import { disablePush, keepPushAfterSignOut } from '@/lib/native-push';
 
 // Sign out, and permanently delete the account. Deletion asks once more inline
@@ -13,7 +14,15 @@ export default function AccountActions() {
 
   async function signOut() {
     setBusy(true);
-    await accountApi('/api/auth/logout', 'POST', {});
+    setError(null);
+    const result = await accountApi('/api/auth/logout', 'POST', {});
+    // Without the server's answer the session is still live: say so.
+    if (!result.ok) {
+      setBusy(false);
+      setError(result.error);
+      return;
+    }
+    await clearPrivatePages();
     // Push doesn't need an account: the phone keeps the same alerts on its own.
     await keepPushAfterSignOut().catch(() => {});
     window.location.assign('/');
@@ -29,6 +38,7 @@ export default function AccountActions() {
       setError(result.error);
       return;
     }
+    await clearPrivatePages();
     window.location.assign('/');
   }
 

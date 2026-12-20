@@ -1,11 +1,14 @@
 import type { Metadata, Viewport } from 'next';
 import { Archivo } from 'next/font/google';
+import { Suspense } from 'react';
 import './globals.css';
 import SiteNav from '@/components/SiteNav';
 import AppTabBar from '@/components/AppTabBar';
 import AppPushBoot from '@/components/AppPushBoot';
 import { APP_USER_AGENT_TOKEN } from '@/lib/nav';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
+import OfflineBar from '@/components/OfflineBar';
+import OfflineSync from '@/components/OfflineSync';
 import { APP_STORE_ID, SITE_NAME, SITE_URL, SITE_DESCRIPTION } from '@/lib/brand';
 
 // Self-hosted at build time by next/font — no runtime request to Google.
@@ -128,6 +131,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {children}
         <AppTabBar />
         <AppPushBoot />
+        <OfflineBar />
+        {/* Reads the query string, which needs its own boundary. */}
+        <Suspense fallback={null}>
+          <OfflineSync />
+        </Suspense>
       </body>
     </html>
   );

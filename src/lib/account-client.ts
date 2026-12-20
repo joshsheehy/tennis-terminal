@@ -1,3 +1,5 @@
+import { refreshPrivatePages } from './offline-client';
+
 // Browser-side calls to the account API. Every write is JSON — the server
 // rejects anything else (see rejectUnsafeWrite in auth-request.ts).
 
@@ -20,6 +22,8 @@ export async function accountApi<T = Record<string, unknown>>(
     if (!response.ok || !data.ok) {
       return { ok: false, error: data.error || 'Something went wrong. Please try again.', status: response.status };
     }
+    // The offline copy of Saved and Expenses should show this change too.
+    if (method !== 'GET' && /^\/api\/(saved|expenses|results)/.test(url)) void refreshPrivatePages().catch(() => {});
     return { ...data, ok: true };
   } catch {
     return { ok: false, error: "Couldn't reach TennisCuts. Check your connection.", status: 0 };
