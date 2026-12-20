@@ -8,17 +8,17 @@ import type { ScheduleRow } from './types';
 export type Side = 'deuce' | 'ad' | 'either';
 export const isSide = (v: unknown): v is Side => v === 'deuce' || v === 'ad' || v === 'either';
 
-/** How many weeks the screen offers. */
-export const MAX_WEEKS = 6;
-
-export type WeekEvent = { id: string; slug: string; name: string; level: string; country: string | null; closesAt: string };
+/** How a week's doubles entry closes: a set deadline, a Slam's approximate one, or ITF sign-in on site. */
+export type Entry = 'deadline' | 'approx' | 'onsite';
+export type WeekEvent = { id: string; slug: string; name: string; level: string; country: string | null; closesAt: string; entry: Entry };
 export type Week = { week: string; events: WeekEvent[] };
 
 /** Cuts by season for one tournament: the combined number that got a doubles team in. */
 export type DoublesHistory = Record<number, { doubles?: number }>;
 
-// Tour events that take doubles entries. Grand Slams, ITF, Finals and team events are left out.
-const LEVELS = /^(atp (250|500|1000)|challenger)/i;
+// Every event two players can enter together. Slam qualifying has no doubles; Finals and team events are not open
+// to entry.
+const LEVELS = /^(atp (250|500|1000)|grand slam|challenger|itf m)/i;
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -26,22 +26,36 @@ export const weekOf = (start: string): string => ymd(mondayOfWeekUtc(new Date(`$
 
 export const displayName = (name: string) => name.replace(/,\s*[A-Z]{2}$/, '');
 
-/** Weeks that still have somewhere to enter doubles, soonest first. A closed event is not offered. */
-export function openWeeks(rows: ScheduleRow[], now: Date, max = MAX_WEEKS): Week[] {
+function entryFor(row: ScheduleRow): { week: string; closesAt: string; entry: Entry } | null {
+  const deadlines = deadlinesForEdition(row);
+  // ITF doubles has no advance entry: players sign in on site, so a post stays up until the week starts.
+  if (/^itf/i.test(row.level.trim())) {
+    const week = deadlines[0]?.tournamentStart;
+    return week ? { week, closesAt: `${week}T23:59:00.000Z`, entry: 'onsite' } : null;
+  }
+  const doubles = deadlines.find((d) => d.kind === 'doubles');
+  if (!doubles) return null;
+  return { week: doubles.tournamentStart, closesAt: doubles.deadlineAtIso, entry: doubles.category === 'grandslam' ? 'approx' : 'deadline' };
+}
+
+/** Every week that still has somewhere to play doubles, soonest first. A closed event is not offered. */
+export function openWeeks(rows: ScheduleRow[], now: Date): Week[] {
   const weeks = new Map<string, WeekEvent[]>();
   for (const row of rows) {
-    if (!LEVELS.test(row.level.trim())) continue;
-    const deadline = deadlinesForEdition(row).find((d) => d.kind === 'doubles');
-    if (!deadline || Date.parse(deadline.deadlineAtIso) <= now.getTime()) continue;
-    const events = weeks.get(deadline.tournamentStart) ?? [];
-    events.push({ id: row.edition_id, slug: row.slug, name: displayName(row.name), level: row.level, country: row.country, closesAt: deadline.deadlineAtIso });
-    weeks.set(deadline.tournamentStart, events);
+    if (!LEVELS.test(row.level.trim()) || /cancel/i.test(row.name)) continue;
+    const found = entryFor(row);
+    if (!found || Date.parse(found.closesAt) <= now.getTime()) continue;
+    const events = weeks.get(found.week) ?? [];
+    events.push({ id: row.edition_id, slug: row.slug, name: displayName(row.name), level: row.level, country: row.country, closesAt: found.closesAt, entry: found.entry });
+    weeks.set(found.week, events);
   }
   return [...weeks.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .slice(0, max)
     .map(([week, events]) => ({ week, events: events.sort((a, b) => a.name.localeCompare(b.name)) }));
 }
+
+/** ATP, Slam and Challenger weeks come before an ITF-only week when choosing what to show first. */
+export const hasTourEvent = (week: Week) => week.events.some((e) => e.entry !== 'onsite');
 
 export type Tag = { id: string; name: string; made: number | null; of: number | null };
 

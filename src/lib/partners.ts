@@ -9,7 +9,7 @@ import { getScheduleForYear, pool, withTransaction } from './db';
 import { getPlayerIndex } from './player-store';
 import { bestRank, matchesKey, nameKey, type PlayerEntry } from './players';
 import { isAvailableSeason } from './seasons';
-import { openWeeks, playerCards, tagsFor, type DoublesHistory, type ListedPlayer, type PlayerCard, type Side, type Tag, type Week } from './partners-core';
+import { hasTourEvent, openWeeks, playerCards, tagsFor, type DoublesHistory, type ListedPlayer, type PlayerCard, type Side, type Tag, type Week } from './partners-core';
 
 let ensured: Promise<void> | null = null;
 
@@ -117,13 +117,13 @@ async function doublesHistory(slugs: string[]): Promise<Map<string, DoublesHisto
 export type Board = {
   signedIn: boolean;
   me: { name: string; rank: number | null } | null;
-  weeks: Array<{ week: string; looking: number; mine: 'posted' | 'paired' | null; asking: number; closesAt: string | null }>;
+  weeks: Array<{ week: string; looking: number; mine: 'posted' | 'paired' | null; asking: number }>;
   week: string | null;
   events: Week['events'];
   myPost: { eventIds: string[]; side: Side } | null;
   savedEventIds: string[];
   requests: Array<{ id: string; userId: string; name: string; rank: number | null; tags: Tag[] }>;
-  pair: { userId: string; name: string; rank: number | null; tags: Tag[]; closesAt: string | null } | null;
+  pair: { userId: string; name: string; rank: number | null; tags: Tag[]; eventIds: string[] } | null;
   players: PlayerCard[];
   admin: Array<{ userId: string; name: string; email: string; reports: number; notThem: number }> | null;
 };
@@ -155,9 +155,6 @@ export async function getBoard(user: User | null, wanted: string | null, now = n
     );
     for (const row of r.rows) if (weeks.some((w) => w.week === row.week)) waiting.set(row.week, row.n);
   }
-  const first = allWeeks.find((w) => waiting.has(w)) ?? weeks[0]?.week ?? allWeeks[0] ?? null;
-  const week = wanted && allWeeks.includes(wanted) ? wanted : first;
-  const events = weeks.find((w) => w.week === week)?.events ?? [];
 
   // Posts anyone here may see: not removed accounts, not blocked in either direction.
   const posts = (await pool.query<{ userId: string; week: string; eventIds: string[]; side: Side }>(
@@ -170,6 +167,17 @@ export async function getBoard(user: User | null, wanted: string | null, now = n
   )).rows;
   const stillOpen = (p: { week: string; eventIds: string[] }) =>
     Boolean(weeks.find((w) => w.week === p.week)?.events.some((e) => p.eventIds.includes(e.id)));
+
+  // Open where something is waiting: a request, my own week, someone looking, else the next tour week.
+  const first =
+    allWeeks.find((w) => waiting.has(w)) ??
+    allWeeks.find((w) => pairs.some((p) => p.week === w) || posts.some((p) => p.week === w && p.userId === uid && stillOpen(p))) ??
+    allWeeks.find((w) => posts.some((p) => p.week === w && stillOpen(p))) ??
+    weeks.find(hasTourEvent)?.week ??
+    allWeeks[0] ??
+    null;
+  const week = wanted && allWeeks.includes(wanted) ? wanted : first;
+  const events = weeks.find((w) => w.week === week)?.events ?? [];
 
   const requests = uid && week
     ? (await pool.query<{ id: string; from: string; to: string; status: string }>(
@@ -205,7 +213,6 @@ export async function getBoard(user: User | null, wanted: string | null, now = n
       looking: posts.filter((p) => p.week === w && p.userId !== uid && stillOpen(p)).length,
       mine: pairs.some((p) => p.week === w) ? 'paired' : posts.some((p) => p.week === w && p.userId === uid && stillOpen(p)) ? 'posted' : null,
       asking: waiting.get(w) ?? 0,
-      closesAt: weeks.find((x) => x.week === w)?.events.map((e) => e.closesAt).sort().pop() ?? null,
     })),
     week,
     events,
@@ -226,7 +233,7 @@ export async function getBoard(user: User | null, wanted: string | null, now = n
             name: who.name,
             rank,
             tags: tagsWith(rank, pairRow.eventIds),
-            closesAt: events.filter((e) => pairRow.eventIds.includes(e.id)).map((e) => e.closesAt).sort().pop() ?? null,
+            eventIds: pairRow.eventIds,
           };
         })()
       : null,
@@ -260,12 +267,12 @@ export async function pendingCount(userId: string, now = new Date()): Promise<nu
 
 // ---------- writing ----------
 
-const LIMITS: Record<string, { max: number; days: number }> = {
+const LIMITS = {
   claim: { max: 3, days: 30 },
   post: { max: 20, days: 1 },
   ask: { max: 30, days: 1 },
   report: { max: 10, days: 1 },
-};
+} satisfies Record<string, { max: number; days: number }>;
 
 async function spend(userId: string, kind: keyof typeof LIMITS) {
   const { max, days } = LIMITS[kind];
@@ -310,33 +317,47 @@ export async function claimPlayer(userId: string, key: string): Promise<void> {
   }
   const player = await findPlayer(key);
   if ((await profiles([userId])).has(userId)) throw new PartnerError('You have already picked your name.');
-  await spend(userId, 'claim');
+  const held = `held:${nameKeyOf(player.name, player.country)}`;
+  const before = (await pool.query('select 1 from partner_actions where user_id = $1 and kind = $2 limit 1', [userId, held])).rows.length > 0;
+  if (!before) await spend(userId, 'claim');
   const r = await pool.query(
     `insert into partner_profiles (user_id, player_key, name_key, name, country) values ($1, $2, $3, $4, $5) on conflict do nothing`,
     [userId, player.key, nameKeyOf(player.name, player.country), player.name, player.country]
   );
   if (!r.rowCount) throw new PartnerError('Someone has already signed up as that player.', 'taken');
+  if (!before) await pool.query('insert into partner_actions (user_id, kind) values ($1, $2)', [userId, held]);
 }
 
-async function wipe(client: PoolClient, userId: string) {
+export type Cancelled = { notify: string; from: string; week: string };
+
+/** Removes everything under this account's name; returns the partners whose pairing that ends. */
+async function wipe(client: PoolClient, userId: string): Promise<Cancelled[]> {
+  const me = await client.query<{ name: string }>('select name from partner_profiles where user_id = $1', [userId]);
   await client.query('delete from partner_posts where user_id = $1', [userId]);
   await client.query('delete from partner_requests where from_user = $1 or to_user = $1', [userId]);
-  await client.query('delete from partner_pairs where user_id = $1 or partner_id = $1', [userId]);
+  const ended = await client.query<{ userId: string; week: string }>(
+    `delete from partner_pairs where user_id = $1 or partner_id = $1
+     returning user_id as "userId", to_char(week, 'YYYY-MM-DD') as week`,
+    [userId]
+  );
   await client.query('delete from partner_profiles where user_id = $1', [userId]);
+  const from = me.rows[0]?.name ?? 'Your partner';
+  return ended.rows.filter((r) => r.userId !== userId).map((r) => ({ notify: r.userId, from, week: r.week }));
 }
 
-export async function releaseClaim(userId: string): Promise<void> {
+export async function releaseClaim(userId: string): Promise<Cancelled[]> {
   await ensurePartnerTables();
-  await withTransaction((client) => wipe(client, userId));
+  return withTransaction((client) => wipe(client, userId));
 }
 
 /** Operator only. Frees the name and stops that account claiming again. */
-export async function removePlayer(userId: string): Promise<void> {
+export async function removePlayer(userId: string): Promise<Cancelled[]> {
   await ensurePartnerTables();
-  await withTransaction(async (client) => {
-    await wipe(client, userId);
+  return withTransaction(async (client) => {
+    const ended = await wipe(client, userId);
     await client.query('delete from partner_reports where reported = $1', [userId]);
     await client.query('insert into partner_bans (user_id) values ($1) on conflict do nothing', [userId]);
+    return ended;
   });
 }
 

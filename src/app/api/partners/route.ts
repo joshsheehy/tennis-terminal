@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { NO_STORE, currentUser, rejectUnsafeWrite, unauthorized } from '@/lib/auth-request';
 import * as partners from '@/lib/partners';
 import { isSide } from '@/lib/partners-core';
-import { notifyReport, notifyUser } from '@/lib/partners-notify';
+import { notifyCancelled, notifyReport, notifyUser, weekLabel } from '@/lib/partners-notify';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -22,9 +22,6 @@ export async function GET(request: NextRequest) {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const weekLabel = (week: string) =>
-  new Date(`${week}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-
 export async function POST(request: NextRequest) {
   const blocked = rejectUnsafeWrite(request);
   if (blocked) return blocked;
@@ -48,12 +45,12 @@ export async function POST(request: NextRequest) {
         await partners.claimPlayer(user.id, text('key').slice(0, 120));
         break;
       case 'release':
-        await partners.releaseClaim(user.id);
+        await notifyCancelled(await partners.releaseClaim(user.id));
         break;
       case 'post': {
         const ids = Array.isArray(body?.eventIds) ? (body.eventIds as unknown[]).filter((v): v is string => typeof v === 'string' && UUID.test(v)) : [];
         const side = body?.side;
-        await partners.createPost(user.id, week(), ids.slice(0, 20), isSide(side) ? side : 'either');
+        await partners.createPost(user.id, week(), ids.slice(0, 60), isSide(side) ? side : 'either');
         break;
       }
       case 'remove':
@@ -77,15 +74,13 @@ export async function POST(request: NextRequest) {
         break;
       case 'unpair': {
         const gone = await partners.unpair(user.id, week());
-        if (gone) await notifyUser(gone.notify, `${gone.from} cancelled`, `${gone.from} cancelled your pairing for the week of ${weekLabel(gone.week)}.`);
+        if (gone) await notifyCancelled([gone]);
         break;
       }
       case 'block': {
         const target = uuid('userId');
         const ended = await partners.block(user.id, target);
-        for (const w of ended?.weeks ?? []) {
-          await notifyUser(target, `${ended!.from} cancelled`, `${ended!.from} cancelled your pairing for the week of ${weekLabel(w)}.`);
-        }
+        if (ended) await notifyCancelled(ended.weeks.map((w) => ({ notify: target, from: ended.from, week: w })));
         break;
       }
       case 'report': {
@@ -97,7 +92,7 @@ export async function POST(request: NextRequest) {
       }
       case 'removePlayer':
         if (!partners.isPartnerAdmin(user.email)) return NextResponse.json({ ok: false, error: 'Not allowed.' }, { status: 403 });
-        await partners.removePlayer(uuid('userId'));
+        await notifyCancelled(await partners.removePlayer(uuid('userId')));
         break;
       default:
         return NextResponse.json({ ok: false, error: 'Unknown action.' }, { status: 400 });
