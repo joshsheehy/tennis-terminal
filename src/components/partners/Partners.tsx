@@ -33,8 +33,9 @@ function closingLine(events: Board['events']): string {
   return grouped(events)
     .map((g) => {
       const e = [...g.events].sort((a, b) => a.closesAt.localeCompare(b.closesAt))[0];
-      if (e.entry === 'onsite') return `${g.name} sign in on site`;
-      return `${g.name} ${e.entry === 'approx' ? 'about ' : ''}${dayLabel(e.closesAt)}`;
+      if (e.entry === 'onsite') return `${g.name} on site`;
+      const day = new Date(e.closesAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' });
+      return `${g.name} ${e.entry === 'approx' ? 'about ' : ''}${day}`;
     })
     .join(' · ');
 }
@@ -58,7 +59,7 @@ export default function Partners() {
   const [notice, setNotice] = useState<string | null>(null);
   const latest = useRef(0);
   const shown = useRef<string | null>(null);
-  const monthRow = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async (wanted: string | null) => {
     const mine = ++latest.current;
@@ -82,11 +83,11 @@ export default function Partners() {
     return () => window.removeEventListener('pageshow', again);
   }, [load]);
 
-  // Keep the chosen month in view: the row runs the whole season.
+  // Keep the chosen week in view: the timeline runs the whole season.
   useEffect(() => {
-    const row = monthRow.current;
+    const row = strip.current;
     const on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (row && on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.clientWidth) / 2;
+    if (row && on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.clientWidth) / 2;
   }, [week]);
 
   /** Returns the refusal, if any, so a sheet can show it in place. */
@@ -120,16 +121,8 @@ export default function Partners() {
   if (!board.week) return <p className={s.note}>No weeks are open for doubles entry right now.</p>;
 
   const label = weekLabel(board.week);
-  const month = board.week.slice(0, 7);
-  const months = [...new Set(board.weeks.map((w) => w.week.slice(0, 7)))];
-  /** Something of mine, or someone to play with. */
-  const busyWeek = (w: Board['weeks'][number]) => w.mine !== null || w.asking > 0 || w.looking > 0;
-  const pick = (wanted: string) => {
-    setError(null);
-    setNotice(null);
-    void load(wanted);
-  };
   const open = board.events.length > 0;
+  const months = [...new Set(board.weeks.map((w) => w.week.slice(0, 7)))];
   /** Sign in first, then pick your name. */
   const join = () => (board.signedIn ? setSheet({ kind: 'claim' }) : window.location.assign(LOGIN));
 
@@ -150,41 +143,45 @@ export default function Partners() {
 
   return (
     <div className={s.root}>
-      <div className={s.months} ref={monthRow}>
+      {/* The Builder's season timeline: a bar for how many are looking, a ring on your weeks, a dot if asked. */}
+      <div className={s.timeline} ref={strip} aria-label="Weeks">
         {months.map((m) => (
-          <button
-            key={m}
-            type="button"
-            className={`${s.month} ${m === month ? s.monthOn : ''}`}
-            aria-pressed={m === month}
-            onClick={() => {
-              const inMonth = board.weeks.filter((w) => w.week.startsWith(m));
-              pick((inMonth.find(busyWeek) ?? inMonth[0]).week);
-            }}
-          >
-            {monthLabel(m)}
-            {m.slice(0, 4) !== months[0].slice(0, 4) && ` ’${m.slice(2, 4)}`}
-            {board.weeks.some((w) => w.week.startsWith(m) && busyWeek(w)) && <span className={s.dot} aria-label="has activity" />}
-          </button>
+          <div key={m} className={s.tlMonth}>
+            <span className={s.tlLabel}>
+              {monthLabel(m)}
+              {m.slice(0, 4) !== months[0].slice(0, 4) && ` ’${m.slice(2, 4)}`}
+            </span>
+            <div className={s.tlWeeks}>
+              {board.weeks.filter((w) => w.week.startsWith(m)).map((w) => {
+                const status = w.mine === 'paired' ? ', you are paired' : w.asking ? ', someone is asking you' : w.mine === 'posted' ? ', you posted' : '';
+                return (
+                  <button
+                    key={w.week}
+                    type="button"
+                    className={`${s.tlWeek} ${w.week === board.week ? s.tlOn : ''} ${w.mine ? s.tlMine : ''}`}
+                    aria-pressed={w.week === board.week}
+                    aria-label={`Week of ${weekLabel(w.week)}, ${w.looking} looking${status}`}
+                    onClick={() => {
+                      setError(null);
+                      setNotice(null);
+                      void load(w.week);
+                    }}
+                  >
+                    <span className={`${s.tlBar} ${w.looking ? s.tlBusy : ''}`} style={{ height: w.looking ? Math.min(18, 5 + w.looking * 3) : 3 }} />
+                    <span className={s.tlDay}>{Number(w.week.slice(8))}</span>
+                    {w.asking > 0 && <span className={s.tlAsk} />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         ))}
       </div>
 
-      <div className={s.weeks}>
-        {board.weeks.filter((w) => w.week.startsWith(month)).map((w) => (
-          <button
-            key={w.week}
-            type="button"
-            className={`${s.week} ${w.week === board.week ? s.weekOn : ''}`}
-            aria-pressed={w.week === board.week}
-            onClick={() => pick(w.week)}
-          >
-            <strong>{weekLabel(w.week)}</strong>
-            <span>{w.mine === 'paired' ? 'Paired ✓' : w.asking ? `${w.asking} asking you` : w.mine === 'posted' ? 'Posted ✓' : `${w.looking} looking`}</span>
-          </button>
-        ))}
+      <div>
+        <h2 className={s.weekTitle}>Week of {label}</h2>
+        {open && <p className={s.closing}>Enter by: {closingLine(board.events)}</p>}
       </div>
-
-      {open && <p className={s.closing}>Doubles entry: {closingLine(board.events)}</p>}
 
       {error && <p className={s.error} role="alert">{error}</p>}
       {notice && <p className={s.notice} role="status">{notice}</p>}
@@ -263,7 +260,7 @@ export default function Partners() {
           {board.pair.tags.filter((t) => t.of).map((t) => (
             <p key={t.id} className={s.muted}>{record(t)}</p>
           ))}
-          {open && <p className={s.muted}>Doubles entry: {closingLine(board.events.filter((e) => board.pair!.eventIds.includes(e.id)))}</p>}
+          {open && <p className={s.muted}>Enter by: {closingLine(board.events.filter((e) => board.pair!.eventIds.includes(e.id)))}</p>}
           <p className={s.muted}>Only the two of you can see this.</p>
           <div className={s.row}>
             <button type="button" className={`${s.textButton} ${s.danger}`} disabled={busy} onClick={() => void act({ action: 'unpair', week: board.week })}>
