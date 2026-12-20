@@ -81,6 +81,11 @@ describe('playerCards', () => {
     expect(cards.map((c) => c.rank)).toEqual([121, 197, 340]);
   });
 
+  it('shows the combined ranking', () => {
+    const cards = playerCards({ ...base, viewer: { userId: 'me', rank: 197 } });
+    expect(cards.map((c) => [c.name, c.team])).toEqual([['Near Player', 318], ['Far Player', 537]]);
+  });
+
   it('lists the others, best fit first, and never the viewer or a closed post', () => {
     const cards = playerCards({ ...base, viewer: { userId: 'me', rank: 197 } });
     expect(cards.map((c) => [c.name, c.status])).toEqual([['Near Player', 'none'], ['Far Player', 'asked']]);

@@ -79,3 +79,4 @@ details.card summary { cursor: pointer; font-size: 14px; font-weight: 600; min-h
 .results { display: flex; flex-direction: column; gap: 6px; }
 .result { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-strong); text-align: left; font-size: 15px; }
 .muted a { color: var(--brand-ink); font-weight: 700; text-decoration: underline; }
+.team { color: var(--text-strong); font-weight: 700; }

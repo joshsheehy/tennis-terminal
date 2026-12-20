@@ -9,7 +9,7 @@ import { getScheduleForYear, pool, withTransaction } from './db';
 import { getPlayerIndex } from './player-store';
 import { bestRank, matchesKey, nameKey, type PlayerEntry } from './players';
 import { isAvailableSeason } from './seasons';
-import { hasTourEvent, openWeeks, playerCards, tagsFor, type DoublesHistory, type ListedPlayer, type PlayerCard, type Side, type Tag, type Week } from './partners-core';
+import { hasTourEvent, openWeeks, playerCards, tagsFor, teamRank, type DoublesHistory, type ListedPlayer, type PlayerCard, type Side, type Tag, type Week } from './partners-core';
 
 let ensured: Promise<void> | null = null;
 
@@ -122,8 +122,8 @@ export type Board = {
   events: Week['events'];
   myPost: { eventIds: string[]; side: Side } | null;
   savedEventIds: string[];
-  requests: Array<{ id: string; userId: string; name: string; rank: number | null; tags: Tag[] }>;
-  pair: { userId: string; name: string; rank: number | null; tags: Tag[]; eventIds: string[] } | null;
+  requests: Array<{ id: string; userId: string; name: string; rank: number | null; team: number | null; tags: Tag[] }>;
+  pair: { userId: string; name: string; rank: number | null; team: number | null; tags: Tag[]; eventIds: string[] } | null;
   players: PlayerCard[];
   admin: Array<{ userId: string; name: string; email: string; reports: number; notThem: number }> | null;
 };
@@ -197,7 +197,7 @@ export async function getBoard(user: User | null, wanted: string | null, now = n
 
   const history = await doublesHistory([...new Set(events.map((e) => e.slug))]);
   const tagsWith = (rank: number | null, eventIds: string[]) =>
-    tagsFor(events.filter((e) => eventIds.includes(e.id)), history, myRank != null && rank != null ? myRank + rank : null, year);
+    tagsFor(events.filter((e) => eventIds.includes(e.id)), history, teamRank(myRank, rank), year);
 
   const myPost = here.find((p) => p.userId === uid) ?? null;
   const listed: ListedPlayer[] = here.flatMap((p) => {
@@ -222,7 +222,8 @@ export async function getBoard(user: User | null, wanted: string | null, now = n
       const who = people.get(r.from);
       if (!who) return [];
       const rank = rankOf(who);
-      return [{ id: r.id, userId: r.from, name: who.name, rank, tags: tagsWith(rank, myPost?.eventIds ?? events.map((e) => e.id)) }];
+      const tags = tagsWith(rank, myPost?.eventIds ?? events.map((e) => e.id));
+      return [{ id: r.id, userId: r.from, name: who.name, rank, team: teamRank(myRank, rank), tags }];
     }),
     pair: pairRow && people.get(pairRow.partnerId)
       ? (() => {
@@ -232,6 +233,7 @@ export async function getBoard(user: User | null, wanted: string | null, now = n
             userId: who.userId,
             name: who.name,
             rank,
+            team: teamRank(myRank, rank),
             tags: tagsWith(rank, pairRow.eventIds),
             eventIds: pairRow.eventIds,
           };

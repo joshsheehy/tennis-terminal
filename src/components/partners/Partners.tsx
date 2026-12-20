@@ -242,6 +242,7 @@ export default function Partners() {
                 <div className={s.grow}>
                   <strong>{r.name} wants to play</strong>
                   <p className={s.muted}>
+                    {r.team != null && <strong className={s.team}>Team #{r.team} · </strong>}
                     {rankLabel(r.rank)}
                     {r.tags[0]?.of ? ` · ${record(r.tags[0])}` : ''}
                   </p>
@@ -268,6 +269,7 @@ export default function Partners() {
         <section className={`${s.card} ${s.paired}`}>
           <span className={s.check} aria-hidden="true">✓</span>
           <h2 className={s.pairedTitle}>You&apos;re playing with {board.pair.name}</h2>
+          {board.pair.team != null && <p className={s.muted}><strong className={s.team}>Team #{board.pair.team}</strong></p>}
           {board.pair.tags.filter((t) => t.of).map((t) => (
             <p key={t.id} className={s.muted}>{record(t)}</p>
           ))}
@@ -296,7 +298,10 @@ export default function Partners() {
                 <div className={s.row}>
                   <div className={s.grow}>
                     <strong className={s.name}>{p.name ?? rankLabel(p.rank)}</strong>
-                    <p className={s.muted}>{p.name ? `${rankLabel(p.rank)} · ` : ''}{sideLabel(p.side)}</p>
+                    <p className={s.muted}>
+                      {p.team != null && <strong className={s.team}>Team #{p.team} · </strong>}
+                      {p.name ? `${p.team != null && p.rank != null ? `#${p.rank}` : rankLabel(p.rank)} · ` : ''}{sideLabel(p.side)}
+                    </p>
                   </div>
                   {askControl(p)}
                   {p.id && (
