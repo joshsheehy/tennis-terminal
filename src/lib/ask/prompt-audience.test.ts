@@ -72,6 +72,7 @@ describe('how it chats', () => {
   it.each(['owner', 'public'] as const)('trusts its earlier replies and talks like a person (%s)', (audience) => {
     const p = buildSystemPrompt('2026-12-20', audience);
     expect(p).toMatch(/Your earlier replies in this chat were built from real lookups/);
+    expect(p).toMatch(/A tournament already being talked about in this chat counts as named/);
     expect(p).toMatch(/HOW YOU TALK/);
     expect(p).toMatch(/never reuse their words or numbers/);
   });
