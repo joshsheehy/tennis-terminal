@@ -36,7 +36,7 @@ jobs:
             /api/*) ;;
             *) echo "path must start with /api/"; exit 1 ;;
           esac
-          if printf '%s' "$REQ_PATH" | grep -qiE '^/api/(subscribers|subscribe|unsubscribe|account|saved|preferences|alerts|auth|push)'; then
+          if printf '%s' "$REQ_PATH" | grep -qiE '^/api/(subscribers|subscribe|unsubscribe|account|saved|preferences|alerts|auth|push|partners)'; then
             echo "refusing a path that returns people's details"; exit 1
           fi
           base="${APP_URL%/}"; [[ "$base" == http* ]] || base="https://$base"

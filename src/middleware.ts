@@ -33,6 +33,9 @@ const PUBLIC_API_PATHS = new Set([
   // Read-only player lookup and ranking breakdowns, from the public weekly ATP lists.
   '/api/player-search',
   '/api/player-breakdown',
+  // Doubles partner finder: signed-out reads show rankings only; every write checks the session in the route.
+  // (/api/partners/admin is deliberately not listed, so it needs the admin secret.)
+  '/api/partners',
   // Ranking-breakdown ingest from the operator's browser: each route checks the admin secret or RANK_INGEST_KEY itself.
   '/api/player-directory',
   '/api/rank-breakdowns',

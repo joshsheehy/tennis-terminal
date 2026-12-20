@@ -79,6 +79,20 @@ export default function SupportPage() {
         </p>
       </section>
 
+      <section style={sectionStyle} id="partner-rules">
+        <h2 style={h2Style}>Find partner rules</h2>
+        <p style={pStyle}>
+          Only sign up under your own name. Treat other players with respect: no impersonating,
+          harassing or spamming anyone. We remove accounts that break these rules.
+        </p>
+        <p style={pStyle}>
+          To report or block a player, tap <strong>⋯</strong> next to their name, or email{' '}
+          <a href="mailto:josh@tenniscuts.com">josh@tenniscuts.com</a>. If someone has signed up as
+          you, pick your name and tap <strong>It&apos;s me, report it</strong>. You can take down a
+          post, or remove your name entirely, at any time.
+        </p>
+      </section>
+
       <section style={sectionStyle}>
         <h2 style={h2Style}>Where the numbers come from</h2>
         <p style={pStyle}>

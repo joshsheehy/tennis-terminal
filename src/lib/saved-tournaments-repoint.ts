@@ -42,6 +42,18 @@ async function repointResults(client: Queryable, fromEditionId: string, toEditio
   );
 }
 
+// Partner posts and pairs list the tournaments by id.
+async function repointPartners(client: Queryable, fromEditionId: string, toEditionId: string): Promise<void> {
+  for (const table of ['partner_posts', 'partner_pairs']) {
+    const result = await client.query<{ present: boolean }>(`select to_regclass('public.${table}') is not null as present`);
+    if (!result.rows[0]?.present) continue;
+    await client.query(
+      `update ${table} set edition_ids = array_replace(edition_ids, $1::uuid, $2::uuid) where $1::uuid = any(edition_ids)`,
+      [fromEditionId, toEditionId]
+    );
+  }
+}
+
 // Move saves (and expenses and results) from `fromEditionId` onto `toEditionId`. Someone
 // who had saved both keeps a single save. No-op for tables not created yet.
 export async function repointSavedTournaments(
@@ -52,6 +64,7 @@ export async function repointSavedTournaments(
   if (fromEditionId === toEditionId) return;
   await repointExpenses(client, fromEditionId, toEditionId);
   await repointResults(client, fromEditionId, toEditionId);
+  await repointPartners(client, fromEditionId, toEditionId);
   if (!(await savedTournamentsTableExists(client))) return;
   await client.query(
     `insert into saved_tournaments (user_id, edition_id, created_at)

@@ -1895,3 +1895,59 @@ html.in-app .get-app { display: none; }
   text-align: center;
 }
 body:has(.offline-bar) { padding-bottom: calc(var(--tab-h) + var(--bottom-safe) + 40px); }
+
+/* Find partner: the top-bar button (website and app) and the welcome-card line. */
+.site-nav__partner {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  margin-left: auto;
+  padding: 0 12px;
+  border: 1.5px solid var(--brand-ink);
+  border-radius: 999px;
+  color: var(--brand-ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.site-nav__partner + .site-nav__theme { margin-left: 0; }
+.site-nav__partner-count {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--status-out);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+/* The app centres the screen title, so the button sits on top at the right. */
+html.in-app .site-nav__partner {
+  position: absolute;
+  right: 12px;
+  top: calc(env(safe-area-inset-top, 0px) + 9px);
+}
+html.in-app .partners-title { display: none; }
+@media (max-width: 640px) {
+  html:not(.in-app) .site-nav__partner { padding: 0 9px; }
+  html:not(.in-app) .site-nav__partner-label { display: none; }
+}
+.welcome-partner {
+  display: block;
+  margin-top: 12px;
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--border);
+  color: var(--brand-ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
