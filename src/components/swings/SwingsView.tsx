@@ -1229,7 +1229,7 @@ function BuilderPanel({
       {!showRank && !editingRank ? (
         // Before any ranking: one tidy line instead of two empty boxes.
         <button className="rank-bar-prompt" onClick={() => setEditingRank(true)}>
-          <span aria-hidden="true">+</span> Find yourself to see your entry chances
+          <span aria-hidden="true">+</span> Add ranking
         </button>
       ) : showRank && !editingRank ? (
         <button className="rank-bar-display" onClick={() => setEditingRank(true)}>
