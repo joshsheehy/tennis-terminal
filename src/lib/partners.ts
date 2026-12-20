@@ -268,7 +268,7 @@ export async function pendingCount(userId: string, now = new Date()): Promise<nu
 // ---------- writing ----------
 
 const LIMITS = {
-  claim: { max: 3, days: 30 },
+  claim: { max: 6, days: 30 },
   post: { max: 20, days: 1 },
   ask: { max: 30, days: 1 },
   report: { max: 10, days: 1 },
@@ -310,22 +310,42 @@ async function findPlayer(key: string): Promise<PlayerEntry> {
   return player;
 }
 
-export async function claimPlayer(userId: string, key: string): Promise<void> {
+/**
+ * Sign up as a player, or swap to the right one after picking wrong. A swap takes down what was posted under the old
+ * name; returns the partners whose pairing that ends.
+ */
+export async function claimPlayer(userId: string, key: string): Promise<Cancelled[]> {
   await ensurePartnerTables();
   if ((await pool.query('select 1 from partner_bans where user_id = $1', [userId])).rows.length) {
     throw new PartnerError('This account cannot use partner search. Contact josh@tenniscuts.com.');
   }
   const player = await findPlayer(key);
-  if ((await profiles([userId])).has(userId)) throw new PartnerError('You have already picked your name.');
-  const held = `held:${nameKeyOf(player.name, player.country)}`;
+  const nameId = nameKeyOf(player.name, player.country);
+  const holder = (await pool.query<{ userId: string }>('select user_id as "userId" from partner_profiles where name_key = $1', [nameId])).rows[0];
+  if (holder?.userId === userId) return [];
+  const taken = new PartnerError('Someone has already signed up as that player.', 'taken');
+  if (holder) throw taken;
+  // Taking back a name held before does not count against the limit.
+  const held = `held:${nameId}`;
   const before = (await pool.query('select 1 from partner_actions where user_id = $1 and kind = $2 limit 1', [userId, held])).rows.length > 0;
   if (!before) await spend(userId, 'claim');
-  const r = await pool.query(
-    `insert into partner_profiles (user_id, player_key, name_key, name, country) values ($1, $2, $3, $4, $5) on conflict do nothing`,
-    [userId, player.key, nameKeyOf(player.name, player.country), player.name, player.country]
-  );
-  if (!r.rowCount) throw new PartnerError('Someone has already signed up as that player.', 'taken');
-  if (!before) await pool.query('insert into partner_actions (user_id, kind) values ($1, $2)', [userId, held]);
+  try {
+    return await withTransaction(async (client) => {
+      const ended = await wipe(client, userId);
+      await client.query(`insert into partner_profiles (user_id, player_key, name_key, name, country) values ($1, $2, $3, $4, $5)`, [
+        userId,
+        player.key,
+        nameId,
+        player.name,
+        player.country,
+      ]);
+      if (!before) await client.query('insert into partner_actions (user_id, kind) values ($1, $2)', [userId, held]);
+      return ended;
+    });
+  } catch (error) {
+    if ((error as { code?: string }).code === '23505') throw taken;
+    throw error;
+  }
 }
 
 export type Cancelled = { notify: string; from: string; week: string };

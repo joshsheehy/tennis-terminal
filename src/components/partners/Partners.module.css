@@ -65,7 +65,7 @@ details.card summary { cursor: pointer; font-size: 14px; font-weight: 600; min-h
 .tagGood { background: var(--brand-soft); color: var(--brand-ink); }
 .tagWeak { background: var(--lvl-ch-bg); color: var(--lvl-ch); }
 .empty { border: 1.5px dashed var(--border); border-radius: 12px; padding: 24px 18px; text-align: center; font-size: 15px; }
-.footer { margin-top: 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.change { flex: none; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--brand-ink); font-size: 14px; font-weight: 700; }
 
 .backdrop { position: fixed; inset: 0; z-index: 3000; background: rgba(20, 19, 17, 0.45); display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 .sheet { width: 100%; max-width: 560px; max-height: 85dvh; overflow-y: auto; background: var(--surface); border-radius: 20px 20px 0 0; padding: 14px 18px calc(18px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 10px; }
