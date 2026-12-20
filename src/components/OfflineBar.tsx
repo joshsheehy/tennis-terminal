@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { askWorker } from '@/lib/offline-client';
 
 // Says so whenever what's on screen might not be current: no connection, or a
 // saved copy shown because the server was too slow. An old cut must never pass
@@ -19,6 +20,13 @@ export function savedWhen(savedAt: number, now = Date.now()): string {
   const time = saved.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   if (saved.toDateString() === new Date(now).toDateString()) return `today ${time}`;
   return `${saved.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`;
+}
+
+// Without telling the worker first, a recent slow answer would hand back the
+// same saved copy.
+async function refresh() {
+  await askWorker({ type: 'fresh' }, 1000).catch(() => false);
+  window.location.reload();
 }
 
 export default function OfflineBar() {
@@ -56,7 +64,7 @@ export default function OfflineBar() {
         {savedAt ? `Showing a copy saved ${savedWhen(savedAt)}.` : 'This screen may be out of date.'}
       </span>
       {online && (
-        <button type="button" className="link-button" onClick={() => window.location.reload()}>
+        <button type="button" className="link-button" onClick={refresh}>
           Refresh
         </button>
       )}

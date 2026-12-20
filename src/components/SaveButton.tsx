@@ -33,11 +33,12 @@ export default function SaveButton({
   useEffect(() => {
     let cancelled = false;
     fetchMe().then((me) => {
-      // No answer (offline): leave the button off rather than guess, or it
-      // would send a signed-in player to the sign-in screen.
-      if (cancelled || !me) return;
-      setSignedIn(Boolean(me.user));
-      const have = new Set(me.savedEditionIds);
+      if (cancelled) return;
+      // No answer on a saved copy or with no connection: leave the button off,
+      // or it would send a signed-in player to the sign-in screen.
+      if (!me && (window.__tcSavedAt || !navigator.onLine)) return;
+      setSignedIn(Boolean(me?.user));
+      const have = new Set(me?.savedEditionIds ?? []);
       setSaved(key.split(',').every((id) => have.has(id)));
     });
     return () => {

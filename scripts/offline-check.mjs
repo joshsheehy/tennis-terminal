@@ -168,6 +168,12 @@ try {
   await bar().waitFor();
   const seconds = (Date.now() - started) / 1000;
   check(seconds < 7, `weak signal shows the saved copy after ${seconds.toFixed(1)}s`);
+  mode = 'ok';
+  await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  check(await until(async () => (await bar().count()) === 0, 10000), 'Refresh gets a fresh page straight away');
+  mode = 'slow';
+  await page.goto(`${BASE}/cuts`, { waitUntil: 'domcontentloaded' });
 
   // 5. Server failing: the good copy shows and is not overwritten.
   mode = 'ok';

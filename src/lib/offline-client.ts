@@ -22,6 +22,7 @@ type WorkerMessage =
   | { type: 'save'; path: string; maxAgeMs?: number }
   | { type: 'keep'; files: string[] }
   | { type: 'wipe-private' }
+  | { type: 'fresh' }
   | { type: 'trim' };
 
 /** Sends one job to the service worker and waits for it. False if it couldn't be done. */

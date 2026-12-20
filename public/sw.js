@@ -156,7 +156,9 @@ async function handleNavigate(event) {
   const wait = Date.now() < slowUntil ? 0 : SLOW_MS;
   const first = await Promise.race([network.catch(() => null), sleep(wait).then(() => 'slow')]);
   if (first === 'slow') {
-    slowUntil = Date.now() + SLOW_MEMORY_MS;
+    // Only a real wait counts: pages answered at once inside the window must
+    // not keep pushing it further out.
+    if (wait) slowUntil = Date.now() + SLOW_MEMORY_MS;
     return savedCopy(cached);
   }
   if (!first || first.status >= 500) return savedCopy(cached);
@@ -254,6 +256,11 @@ self.addEventListener('message', (event) => {
   const { type, path, maxAgeMs, files } = event.data || {};
   const jobs = {
     save: () => savePage(path, maxAgeMs),
+    // The person asked for a fresh page: try the network properly again.
+    fresh: async () => {
+      slowUntil = 0;
+      return true;
+    },
     // Files the open page has loaded. Some (the map's code) are fetched only
     // when needed, so no saved page names them, and on a first visit they are
     // loaded before this worker is there to see them.
