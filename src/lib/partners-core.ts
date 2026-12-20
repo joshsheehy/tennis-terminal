@@ -83,9 +83,13 @@ export type PlayerCard = {
   side: Side;
   tags: Tag[];
   status?: 'none' | 'asked' | 'askedYou';
+  /** The two best rankings added: the number the entry list uses. */
+  team?: number | null;
 };
 
 export type Viewer = { userId: string; rank: number | null } | null;
+
+export const teamRank = (a: number | null, b: number | null): number | null => (a != null && b != null ? a + b : null);
 
 /**
  * The list for one week. Someone who has not claimed a name gets rankings and cities only: no names, no ids.
@@ -108,13 +112,14 @@ export function playerCards(opts: {
     if (!viewer) {
       return [{ rank: p.rank, side: p.side, tags: open.map((e) => ({ id: e.id, name: e.name, made: null, of: null })) }];
     }
-    const team = viewer.rank != null && p.rank != null ? viewer.rank + p.rank : null;
+    const team = teamRank(viewer.rank, p.rank);
     return [{
       id: p.userId,
       name: p.name,
       rank: p.rank,
       side: p.side,
       tags: tagsFor(open, history, team, year),
+      team,
       status: askedMe.has(p.userId) ? 'askedYou' : askedByMe.has(p.userId) ? 'asked' : 'none',
     }];
   });
