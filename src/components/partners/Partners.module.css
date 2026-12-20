@@ -67,3 +67,4 @@ details.card summary { cursor: pointer; font-size: 14px; font-weight: 600; min-h
 .input { height: 46px; padding: 0 14px; border: 1.5px solid var(--brand-ink); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 16px; font-family: inherit; }
 .results { display: flex; flex-direction: column; gap: 6px; }
 .result { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-strong); text-align: left; font-size: 15px; }
+.muted a { color: var(--brand-ink); font-weight: 700; text-decoration: underline; }
