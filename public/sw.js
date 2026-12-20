@@ -6,7 +6,7 @@
 //
 // Bump CACHE_VERSION on any change to what gets stored, so `activate` clears
 // the old copies instead of serving them under new rules.
-const CACHE_VERSION = 'v4';
+const CACHE_VERSION = 'v5';
 const ASSETS = `tc-assets-${CACHE_VERSION}`; // scripts, styles, fonts, icons
 const PAGES = `tc-pages-${CACHE_VERSION}`; // pages that are the same for everyone
 const PRIVATE = `tc-private-${CACHE_VERSION}`; // the signed-in person's own pages
@@ -64,8 +64,13 @@ async function findPage(url, kind) {
 
 const ASSET_RE = /(?:\/_next\/)?static\/(?:chunks|css|media)\/[A-Za-z0-9_\-.~%()[\]/]+?\.(?:js|css|woff2)/g;
 
+// Cloudflare hides email addresses in the pages and puts them back with its own
+// script. Without it a saved page doesn't match what React expects.
+const CDN_SCRIPT_RE = /\/cdn-cgi\/scripts\/[A-Za-z0-9_\-./]+?\.js/g;
+
 function assetPaths(text) {
-  return new Set((text.match(ASSET_RE) || []).map((path) => (path.startsWith('/_next/') ? path : `/_next/${path}`)));
+  const built = (text.match(ASSET_RE) || []).map((path) => (path.startsWith('/_next/') ? path : `/_next/${path}`));
+  return new Set([...built, ...(text.match(CDN_SCRIPT_RE) || [])]);
 }
 
 const saveAssets = (text) => saveFiles([...assetPaths(text)]);
@@ -298,7 +303,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  const hashed = url.pathname.startsWith('/_next/static/');
+  const hashed = /^\/(_next\/static|cdn-cgi\/scripts)\//.test(url.pathname);
   const staticFile = hashed || /^\/(icons\/|maplibre\/|logo-mark|manifest\.webmanifest|icon|apple-icon)/.test(url.pathname);
   if (!staticFile) return;
 
