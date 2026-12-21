@@ -750,6 +750,11 @@
   color: var(--text-muted);
   line-height: 1.4;
 }
+/* Weeks of the neighbouring season: same strip, quieter, tapping one opens that season. */
+.timeline__month--year { padding-left: 12px; border-left: 1px solid var(--border-inner); }
+.timeline__week--ghost .timeline__bar { opacity: 0.25; }
+.timeline__week--ghost .timeline__day { color: var(--text-faint); }
+.timeline__week--ghost:hover .timeline__bar { opacity: 0.5; }
 .timeline__week--on .timeline__bar {
   background: var(--brand-ink);
   opacity: 1;

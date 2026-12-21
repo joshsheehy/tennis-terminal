@@ -623,6 +623,28 @@ export default function SwingsView({
     }
     setYear(prevSeason);
   };
+  // The timeline runs on into the neighbouring seasons. Tapping one of their weeks opens that season on
+  // that week, so scrolling from December into January never needs the year picker.
+  const jumpToSeasonWeek = (y: number, week: number) => {
+    try {
+      sessionStorage.setItem(`swings.week:${y}`, String(week));
+      sessionStorage.removeItem(`swings.goLast:${y}`);
+    } catch {
+      // the season opens at its saved/current week instead
+    }
+    setYear(y);
+  };
+  // Warm the neighbouring seasons so crossing the year line is quick.
+  useEffect(() => {
+    for (const y of [prevSeason, nextSeason]) {
+      if (y == null) continue;
+      const next = new URLSearchParams(params.toString());
+      next.set('year', String(y));
+      next.delete('build');
+      router.prefetch(`${pathname}?${next.toString()}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.year, pathname]);
   const toggleGroup = (g: LevelGroup) => {
     const next = new Set(data.groups);
     if (next.has(g)) next.delete(g);
@@ -707,6 +729,9 @@ export default function SwingsView({
 
         <Timeline
           year={data.year}
+          prevYear={prevSeason}
+          nextYear={nextSeason}
+          onJumpYear={jumpToSeasonWeek}
           selectedWeek={selectedWeek}
           weekCounts={weekCounts}
           markedWeeks={mode === 'build' ? chainWeeks : undefined}
@@ -862,14 +887,25 @@ export default function SwingsView({
 // Replaces the flat 52-pill week strip: weeks are grouped under month anchors
 // and each week carries a density bar (tournaments matching the current
 // filters), so the shape of the season is readable at a glance.
-function Timeline({
+// The strip carries on into the seasons either side: the last weeks of the previous year and the first of
+// the next, drawn faint (their tournament counts load with that season). Tapping one opens that season.
+const NEIGHBOUR_TAIL_FROM = 40;
+const NEIGHBOUR_HEAD_TO = 14;
+
+export function Timeline({
   year,
+  prevYear,
+  nextYear,
+  onJumpYear,
   selectedWeek,
   weekCounts,
   markedWeeks,
   onSelect,
 }: {
   year: number;
+  prevYear: number | null;
+  nextYear: number | null;
+  onJumpYear: (year: number, week: number) => void;
   selectedWeek: number;
   weekCounts: number[];
   /** Weeks holding one of the user's swing stops — ringed in the strip. */
@@ -893,29 +929,57 @@ function Timeline({
     go('smooth');
   }, [selectedWeek]);
 
-  // Group consecutive weeks by the month their Monday falls in.
+  // Group consecutive weeks by the month their Monday falls in; weeks of a neighbouring season carry that
+  // season's year, so the month label and the first tap-target know where they lead.
   const months = useMemo(() => {
-    const out: Array<{ label: string; weeks: Array<{ week: number; day: number }> }> = [];
-    for (let w = 1; w <= MAX_WEEK; w++) {
-      const d = weekStart(year, w);
+    type Entry = { week: number; day: number; yr: number };
+    const out: Array<{ label: string; yr: number; first: boolean; weeks: Entry[] }> = [];
+    const seq: Array<{ yr: number; w: number }> = [];
+    if (prevYear != null) for (let w = NEIGHBOUR_TAIL_FROM; w <= MAX_WEEK; w++) seq.push({ yr: prevYear, w });
+    for (let w = 1; w <= MAX_WEEK; w++) seq.push({ yr: year, w });
+    if (nextYear != null) for (let w = 1; w <= NEIGHBOUR_HEAD_TO; w++) seq.push({ yr: nextYear, w });
+    for (const { yr, w } of seq) {
+      const d = weekStart(yr, w);
       const label = MONTHS[d.getUTCMonth()];
       const last = out[out.length - 1];
-      const entry = { week: w, day: d.getUTCDate() };
-      if (last && last.label === label) last.weeks.push(entry);
-      else out.push({ label, weeks: [entry] });
+      const entry = { week: w, day: d.getUTCDate(), yr };
+      if (last && last.label === label && last.yr === yr) last.weeks.push(entry);
+      else out.push({ label, yr, first: !last || last.yr !== yr, weeks: [entry] });
     }
     return out;
-  }, [year]);
+  }, [year, prevYear, nextYear]);
 
   const maxCount = Math.max(1, ...weekCounts);
 
   return (
     <div className="timeline" role="tablist" aria-label="Weeks">
       {months.map((m, mi) => (
-        <div key={`${m.label}-${mi}`} className="timeline__month">
-          <span className="timeline__month-label">{m.label}</span>
+        <div
+          key={`${m.yr}-${m.label}-${mi}`}
+          className={`timeline__month${m.first && mi > 0 ? ' timeline__month--year' : ''}`}
+        >
+          <span className="timeline__month-label">
+            {m.label}
+            {m.yr !== year ? ` ’${String(m.yr).slice(2)}` : ''}
+          </span>
           <div className="timeline__weeks">
-            {m.weeks.map(({ week, day }) => {
+            {m.weeks.map(({ week, day, yr }) => {
+              if (yr !== year) {
+                return (
+                  <button
+                    key={`${yr}-${week}`}
+                    role="tab"
+                    aria-selected={false}
+                    aria-label={`Week of ${weekDateLabel(yr, week)}, ${yr} — opens ${yr}`}
+                    title={`${weekDateLabel(yr, week)}, ${yr}`}
+                    className="timeline__week timeline__week--ghost"
+                    onClick={() => onJumpYear(yr, week)}
+                  >
+                    <span className="timeline__bar" style={{ height: 6 }} aria-hidden="true" />
+                    <span className="timeline__day">{day}</span>
+                  </button>
+                );
+              }
               const count = weekCounts[week] ?? 0;
               // sqrt scale keeps busy ITF weeks from flattening everything else
               const h = count === 0 ? 2 : 3 + Math.round((Math.sqrt(count) / Math.sqrt(maxCount)) * 13);
