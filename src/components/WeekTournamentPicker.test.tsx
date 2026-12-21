@@ -53,9 +53,21 @@ describe('WeekTournamentPicker pill filtering', () => {
     expect(visibleWeekRows(container).length).toBe(weekRows(container).length);
   });
 
-  it('keeps the week groups and filters rows when a level pill is clicked', () => {
+  it('lights ATP and Challenger by default and leaves ITF off', () => {
+    render(<WeekTournamentPicker tournaments={[
+      ...tournaments,
+      row({ slug: 'itf-m15-x', name: 'M15 X', week: 3, start_date: '2026-01-12', level: 'ITF M15', surface: 'Hard' }),
+    ]} />);
+    const lit = (name: string) => screen.getByRole('button', { name }).className.includes('chip--on');
+    expect(lit('ATP')).toBe(true);
+    expect(lit('Challenger')).toBe(true);
+    expect(lit('ITF')).toBe(false);
+  });
+
+  it('keeps the week groups and filters rows when a level pill is switched off', () => {
     const { container } = render(<WeekTournamentPicker tournaments={tournaments} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Challenger' }));
+    // ATP starts lit; switching it off leaves Challenger only.
+    fireEvent.click(screen.getByRole('button', { name: 'ATP' }));
 
     const visible = visibleWeekRows(container);
     // Buenos Aires, Canberra, Brasilia, Thionville
@@ -79,8 +91,8 @@ describe('WeekTournamentPicker pill filtering', () => {
     expect(visible.length).toBe(3); // Buenos Aires, Cordoba, Brasilia
     expect(visible.every(r => r.getAttribute('data-surface') === 'Clay')).toBe(true);
 
-    // add Challenger → Clay AND Challenger
-    fireEvent.click(screen.getByRole('button', { name: 'Challenger' }));
+    // switch ATP off → Clay AND Challenger
+    fireEvent.click(screen.getByRole('button', { name: 'ATP' }));
     visible = visibleWeekRows(container);
     expect(visible.length).toBe(2); // Buenos Aires, Brasilia
     expect(visible.every(r =>
@@ -92,7 +104,7 @@ describe('WeekTournamentPicker pill filtering', () => {
     const { container } = render(<WeekTournamentPicker tournaments={tournaments} />);
     // Clay + Challenger leaves Week 3 (Cordoba=ATP, Canberra=Hard) empty
     fireEvent.click(screen.getByRole('button', { name: 'Clay' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Challenger' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ATP' }));
     expect(isVisible(details(container, '3'))).toBe(false);
     expect(isVisible(details(container, '2'))).toBe(true);
     expect(isVisible(details(container, '9'))).toBe(true);
@@ -100,12 +112,12 @@ describe('WeekTournamentPicker pill filtering', () => {
 
   it('restores all rows, weeks and counts when the pill is toggled off', () => {
     const { container } = render(<WeekTournamentPicker tournaments={tournaments} />);
-    const challenger = screen.getByRole('button', { name: 'Challenger' });
+    const atp = screen.getByRole('button', { name: 'ATP' });
 
-    fireEvent.click(challenger);
+    fireEvent.click(atp); // off → Challenger only
     expect(visibleWeekRows(container).length).toBe(4);
 
-    fireEvent.click(challenger); // toggle off
+    fireEvent.click(atp); // back on
     expect(visibleWeekRows(container).length).toBe(weekRows(container).length);
     expect(isVisible(details(container, '3'))).toBe(true);
     expect(weekCountText(container, '9')).toBe('3 tournaments');
@@ -125,21 +137,21 @@ describe('WeekTournamentPicker pill filtering', () => {
     expect(itfRows.every(r => !isVisible(r))).toBe(true);
     expect(weekCountText(container, '3')).toBe('2 tournaments'); // Cordoba + Canberra only
 
-    // ITF pill on → only ITF rows show.
+    // ITF pill on → it ADDS to the lit ATP + Challenger instead of replacing them.
     fireEvent.click(screen.getByRole('button', { name: 'ITF' }));
+    const cats = new Set(visibleWeekRows(container).map(r => r.getAttribute('data-level-cat')));
+    expect(cats).toEqual(new Set(['ATP', 'Challenger', 'ITF']));
+    expect(weekCountText(container, '3')).toBe('4 tournaments');
+
+    // ATP and Challenger off → ITF only.
+    fireEvent.click(screen.getByRole('button', { name: 'ATP' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Challenger' }));
     const visible = visibleWeekRows(container);
     expect(visible.length).toBe(2);
     expect(visible.every(r => r.getAttribute('data-level-cat') === 'ITF')).toBe(true);
-    expect(weekCountText(container, '3')).toBe('2 tournaments');
 
-    // ITF + Challenger → both categories.
-    fireEvent.click(screen.getByRole('button', { name: 'Challenger' }));
-    const cats = new Set(visibleWeekRows(container).map(r => r.getAttribute('data-level-cat')));
-    expect(cats).toEqual(new Set(['ITF', 'Challenger']));
-
-    // Pills off again → back to the ITF-hidden baseline.
+    // Every level off → back to the ITF-hidden baseline.
     fireEvent.click(screen.getByRole('button', { name: 'ITF' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Challenger' }));
     expect(weekRows(container).filter(r => r.getAttribute('data-level-cat') === 'ITF').every(r => !isVisible(r))).toBe(true);
     expect(weekCountText(container, '3')).toBe('2 tournaments');
   });
@@ -158,7 +170,7 @@ describe('WeekTournamentPicker pill filtering', () => {
     const flatItf = container.querySelector<HTMLElement>('[data-search*="monastir"]')!;
     expect(isVisible(flatItf)).toBe(true);
 
-    // A non-ITF level chip still narrows search results as before.
+    // Once a level tile is changed on purpose, it narrows search results too.
     fireEvent.click(screen.getByRole('button', { name: 'Challenger' }));
     fireEvent.input(input, { target: { value: 'monastir' } });
     expect(isVisible(flatItf)).toBe(false);
@@ -187,10 +199,43 @@ describe('WeekTournamentPicker pill filtering', () => {
   });
 });
 
+describe('WeekTournamentPicker layout', () => {
+  it('puts the date first in each week header and the week number second', () => {
+    const { container } = render(<WeekTournamentPicker tournaments={tournaments} />);
+    const d = details(container, '2');
+    expect(d.querySelector('.week-card__title')!.textContent).toContain('Jan 5');
+    expect(d.querySelector('.week-card__title')!.textContent).not.toContain('Week');
+    expect(d.querySelector('.week-card__sub')!.textContent).toMatch(/^Week 2 · 1 tournament$/);
+  });
+
+  it('shows every week open, and Collapse all closes them', () => {
+    const { container } = render(<WeekTournamentPicker tournaments={tournaments} />);
+    const all = () => Array.from(container.querySelectorAll<HTMLDetailsElement>('details[data-week-key]'));
+    expect(all().every(d => d.open)).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all weeks' }));
+    expect(all().every(d => !d.open)).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all weeks' }));
+    expect(all().every(d => d.open)).toBe(true);
+  });
+
+  it('keeps rows short: level and surface on the right, an arrow, no repeated date', () => {
+    const { container } = render(<WeekTournamentPicker tournaments={tournaments} />);
+    const rowEl = weekRows(container).find(r => r.textContent!.includes('Canberra'))!;
+    expect(rowEl.querySelector('.t-lvl--ch')!.textContent).toBe('CH 125');
+    expect(rowEl.querySelector('.t-surf')!.textContent).toBe('Hard');
+    expect(rowEl.querySelector('.surface-dot--hard')).toBeTruthy();
+    expect(rowEl.querySelector('.t-row__go')).toBeTruthy();
+    expect(rowEl.querySelector('.t-row__sub')!.textContent).not.toMatch(/Jan/);
+    const atp = weekRows(container).find(r => r.textContent!.includes('Cordoba'))!;
+    expect(atp.querySelector('.t-lvl--atp')!.textContent).toBe('ATP 250');
+    expect(atp.querySelector('.surface-dot--clay')).toBeTruthy();
+  });
+});
+
 describe('WeekTournamentPicker opens the current week', () => {
   // Dates reach the client as full ISO timestamps (a pg date through JSON);
   // the current-week lookup used to turn those into Invalid Date and open nothing.
-  it('opens the week containing today when dates are full timestamps', () => {
+  it('tags the week containing today when dates are full timestamps', () => {
     const iso = (d: Date) => d.toISOString();
     const thisMonday = new Date();
     thisMonday.setUTCHours(0, 0, 0, 0);
@@ -203,8 +248,9 @@ describe('WeekTournamentPicker opens the current week', () => {
     ];
     const { container } = render(<WeekTournamentPicker tournaments={rows} />);
     expect(details(container, '11').open).toBe(true);
-    expect(details(container, '10').open).toBe(false);
-    expect(details(container, '12').open).toBe(false);
+    const tag = screen.getByText('Current');
+    expect(details(container, '11').contains(tag)).toBe(true);
+    expect(details(container, '10').querySelector('.tag-soft--brand')).toBeNull();
   });
 });
 

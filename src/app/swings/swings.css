@@ -50,12 +50,12 @@
   padding: 6px 8px;
   overflow-x: auto;
   scrollbar-width: none;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 10px;
   background: var(--nav-glass);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  box-shadow: var(--shadow-2);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 }
 .swings-filters::-webkit-scrollbar { display: none; }
 
@@ -89,8 +89,8 @@
   flex: 0 0 auto;
   padding: 5px 12px;
   border-radius: 999px;
-  border: 1px solid var(--border-tag);
-  background: var(--surface);
+  border: 1px solid transparent;
+  background: var(--surface-subtle);
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
@@ -98,7 +98,7 @@
   white-space: nowrap;
   transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
-.filter-chip:hover { color: var(--text-strong); border-color: var(--text-faint); }
+.filter-chip:hover { color: var(--text-strong); background: var(--border); }
 .filter-chip--on {
   background: var(--brand-ink);
   color: #fff;
@@ -156,7 +156,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 16px 0 10px;
+  margin: 8px 0 2px;
 }
 .weeknav__title {
   flex: 1;
@@ -177,8 +177,8 @@
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-alt);
+  border: 0;
+  background: none;
   color: var(--text-secondary);
   font-size: 17px;
   line-height: 1;
@@ -300,16 +300,17 @@
   gap: 10px;
   width: 100%;
   text-align: left;
-  padding: 10px 10px;
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  margin-bottom: 6px;
+  padding: 11px 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border-inner);
+  border-radius: 0;
+  margin-bottom: 0;
   cursor: pointer;
   color: var(--text);
-  transition: border-color 140ms ease, background 140ms ease;
+  transition: background 140ms ease;
 }
-.cand-row:hover { border-color: var(--brand-ink); background: var(--surface-subtle); }
+.cand-row:hover { background: var(--surface-subtle); }
 .cand-row:hover .cand-add { color: var(--brand-ink); }
 .cand-week { font-size: 12px; color: var(--text-muted); min-width: 48px; white-space: nowrap; }
 .cand-main { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
@@ -458,8 +459,8 @@
   font-size: 12px;
   font-weight: 700;
   color: var(--brand-ink);
-  padding: 6px 10px;
-  background: var(--brand-soft);
+  padding: 6px 0 6px 8px;
+  background: none;
   border: 1px solid transparent;
   cursor: pointer;
   line-height: 1;
@@ -470,15 +471,15 @@
 /* Both selectors, so this outranks ".cand-row:hover .cand-add" (green text)
    and the label stays white on the green button. */
 .cand-add:hover,
-.cand-row .cand-add:hover { background: var(--brand-ink); color: #fff; }
+.cand-row .cand-add:hover { color: var(--brand-ink-hover); text-decoration: underline; }
 /* Stands in for "+ Add" when the browsed week already has a stop. */
 .cand-booked {
   flex-shrink: 0;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-faint);
-  padding: 6px 10px;
-  border: 1px solid var(--border);
+  padding: 6px 0 6px 8px;
+  border: 0;
   border-radius: 999px;
   line-height: 1;
   white-space: nowrap;
@@ -501,10 +502,10 @@
   align-items: center;
   gap: 10px;
   margin: 10px 0 4px;
-  padding: 9px 12px;
-  border: 1px dashed var(--brand-ink);
+  padding: 7px 10px;
+  border: 0;
   border-radius: 10px;
-  background: var(--brand-soft);
+  background: var(--surface-subtle);
   font-size: 12.5px;
   color: var(--text-secondary);
   line-height: 1.4;
@@ -557,7 +558,7 @@
   text-align: left;
   padding: 9px 12px;
   border-radius: 10px;
-  border: 1px solid var(--border);
+  border: 0;
   background: var(--surface-subtle);
   color: var(--text);
   font-size: 14px;
@@ -603,11 +604,10 @@
 
 /* Rank check */
 .rank-check {
-  margin: 10px 0 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-subtle);
+  margin: 6px 0 4px;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 .rank-inputs { display: flex; gap: 10px; align-items: flex-end; }
 .rank-field {
@@ -624,8 +624,8 @@
   width: 100%;
   padding: 8px 10px;
   border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid transparent;
+  background: var(--surface-subtle);
   color: var(--text);
   font-size: 16px; /* ≥16px stops iOS Safari from zooming the page on focus */
   outline: none;
@@ -659,7 +659,7 @@
 .rank-hint { margin: 8px 0 0; font-size: 12px; color: var(--text-muted); }
 
 /* Compact key for the entry-status pills + historical-cut disclaimer. */
-.rank-legend { margin-top: 8px; }
+.rank-legend { margin-top: 2px; }
 .rank-legend-keys {
   list-style: none;
   margin: 0;
@@ -672,7 +672,7 @@
 .rank-legend-dot { width: 8px; height: 8px; border-radius: 2px; flex: 0 0 auto; }
 .rank-legend-short { font-weight: 700; }
 .rank-legend-label { color: var(--text-muted); }
-.rank-legend-note { margin: 6px 0 0; font-size: 11px; font-style: italic; color: var(--text-muted); }
+.rank-legend-note { margin: 2px 0 0; font-size: 11px; font-style: italic; color: var(--text-muted); }
 .entry-pills { display: inline-flex; gap: 4px; }
 /* Pills on a candidate row sit between the name block and the + affordance. */
 .entry-pills--cand { flex: 0 0 auto; }
@@ -694,12 +694,12 @@
   overflow-x: auto;
   scrollbar-width: none;
   padding: 6px 10px 5px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 10px;
   background: var(--nav-glass);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  box-shadow: var(--shadow-2);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 }
 .timeline::-webkit-scrollbar { display: none; }
 
@@ -944,7 +944,7 @@
   bottom: 0;
   z-index: 1200;
   background: var(--surface);
-  border-top: 1px solid var(--border);
+  border-top: 0;
   border-radius: 20px 20px 0 0;
   box-shadow: var(--shadow-pop);
   transition: height 0.22s ease;
@@ -1064,8 +1064,8 @@
   max-height: calc(100% - 24px);
   overflow-y: auto;
   padding: 26px 24px 20px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 0;
+  border-radius: 16px;
   background: var(--surface);
   box-shadow: var(--shadow-pop);
   display: flex;
@@ -1163,7 +1163,7 @@ html.in-app .swings-root::before {
 html.in-app .swings-filters { padding: 5px 6px; gap: 5px; border-radius: 12px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); }
 
 /* Season calendar: ~36pt-wide weeks, thicker and taller bars. */
-html.in-app .timeline { gap: 14px; padding: 8px 10px 6px; border-radius: 14px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); }
+html.in-app .timeline { gap: 14px; padding: 8px 10px 6px; border-radius: 14px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1); }
 html.in-app .timeline__month-label { font-size: 11px; margin: 0 0 3px 5px; }
 html.in-app .timeline__weeks { gap: 3px; }
 html.in-app .timeline__week { width: 36px; padding: 8px 0 3px; gap: 4px; border-radius: 9px; }
@@ -1171,7 +1171,7 @@ html.in-app .timeline__bar { width: 20px; border-radius: 4px 4px 2px 2px; transf
 html.in-app .timeline__day { min-width: 28px; padding: 2px 0; border-radius: 7px; font-size: 12.5px; }
 
 /* Sheet: soft filled rank boxes, roomier headers. */
-html.in-app .rank-input { padding: 8px 11px; border-radius: 10px; background: var(--bg); border-color: transparent; font-size: 16px; }
+html.in-app .rank-input { padding: 8px 11px; border-radius: 10px; background: var(--surface-subtle); border-color: transparent; font-size: 16px; }
 html.in-app .sheet-title { font-size: 16px; }
 html.in-app .builder-clear { font-size: 12px; padding: 4px 10px; }
 html.in-app .itinerary-row { padding-top: 7px; padding-bottom: 7px; }
@@ -1184,10 +1184,10 @@ html.in-app .weeknav__title { font-size: 13px; font-weight: 600; letter-spacing:
 
 /* Tournament options as tappable cards. */
 html.in-app .cand-group-head { font-size: 12.5px; font-weight: 600; margin: 12px 0 6px; }
-html.in-app .cand-row { padding: 9px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); margin-bottom: 6px; }
+html.in-app .cand-row { padding: 11px 0; }
 html.in-app .cand-name { font-size: 14px; }
 html.in-app .cand-add,
-html.in-app .cand-booked { padding: 6px 12px; border-radius: 999px; font-size: 12.5px; }
+html.in-app .cand-booked { padding: 6px 0 6px 8px; border-radius: 999px; font-size: 12.5px; }
 
 /* Collapsed "add your ranking" prompt (before any ranking is entered). */
 .rank-bar-prompt {
@@ -1196,9 +1196,9 @@ html.in-app .cand-booked { padding: 6px 12px; border-radius: 999px; font-size: 1
   gap: 8px;
   width: 100%;
   padding: 8px 12px;
-  border: 1px dashed var(--brand-ink);
+  border: 0;
   border-radius: 10px;
-  background: none;
+  background: var(--brand-soft);
   font: inherit;
   font-size: 13px;
   font-weight: 600;

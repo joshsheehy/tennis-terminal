@@ -26,6 +26,10 @@ function normalizeSurface(surface: string | null | undefined): string {
   return surface === 'Indoor Hard' ? 'Hard' : surface;
 }
 
+function weekLabel(week: number | null) {
+  return week === null ? 'Week NA' : `Week ${week}`;
+}
+
 function formatDate(dateString: string | null) {
   if (!dateString) return 'NA';
   // Format in UTC so a stored '2026-01-05' always renders as "Jan 5" regardless
@@ -81,13 +85,19 @@ function isGrandSlamLevel(level: string): boolean {
   return level.toLowerCase().includes('grand slam');
 }
 
-function levelBadgeClass(level: string): string {
-  if (isGrandSlamLevel(level)) return 'badge-level badge-level--gs';
+// Level reads as coloured text (ATP blue, Challenger teal, Slam purple, ITF grey).
+function levelTextClass(level: string): string {
+  if (isGrandSlamLevel(level)) return 't-lvl t-lvl--gs';
   const cat = getLevelCategory(level);
-  if (cat === 'ATP') return 'badge-level badge-level--atp';
-  if (cat === 'Challenger') return 'badge-level badge-level--ch';
-  return 'badge-level';
+  if (cat === 'ATP') return 't-lvl t-lvl--atp';
+  if (cat === 'Challenger') return 't-lvl t-lvl--ch';
+  return 't-lvl';
 }
+
+// Challenger and ATP start lit, so tapping ITF adds to them instead of
+// replacing them. ITF rows stay hidden until its tile is on.
+const DEFAULT_LEVELS = ['ATP', 'Challenger'];
+const NO_LEVELS: ReadonlySet<string> = new Set();
 
 function surfaceDotClass(surface: string | null | undefined): string {
   const s = normalizeSurface(surface).toLowerCase();
@@ -97,16 +107,18 @@ function surfaceDotClass(surface: string | null | undefined): string {
   return 'surface-dot';
 }
 
-// Shared row body for both the flat search results and the week groups.
+// Shared row body for both the flat search results and the week groups. Inside
+// a week the date is already in the week header, so only search results repeat it.
 function TournamentRowBody({
   tournament,
   dateText,
   extraTag,
 }: {
   tournament: ScheduleRow;
-  dateText: string;
+  dateText?: string;
   extraTag?: React.ReactNode;
 }) {
+  const place = `${tournament.city}${tournament.country ? `, ${tournament.country}` : ''}`;
   return (
     <>
       <div className="t-row__main">
@@ -114,20 +126,18 @@ function TournamentRowBody({
           {displayName(tournament.name)}
           {extraTag}
         </div>
-        <div className="t-row__sub">
-          {tournament.city}{tournament.country ? `, ${tournament.country}` : ''} · {dateText}
-        </div>
-        <div className="badges">
-          <span className={levelBadgeClass(tournament.level)}>{tournament.level}</span>
-          {tournament.surface && (
-            <span className="badge-surface">
-              <span className={surfaceDotClass(tournament.surface)} />
-              {tournament.surface}
-            </span>
-          )}
-        </div>
+        <div className="t-row__sub">{dateText ? `${place} · ${dateText}` : place}</div>
       </div>
-      <span className="t-row__go" aria-hidden="true">→</span>
+      <div className="t-row__meta">
+        <span className={levelTextClass(tournament.level)}>{tournament.level.replace(/^Challenger /, 'CH ')}</span>
+        {tournament.surface && (
+          <span className="t-surf">
+            <span className={surfaceDotClass(tournament.surface)} />
+            {tournament.surface}
+          </span>
+        )}
+      </div>
+      <span className="t-row__go" aria-hidden="true">›</span>
     </>
   );
 }
@@ -187,9 +197,18 @@ export default function WeekTournamentPicker({
 
   // Chip filter state — refs drive the DOM filter logic; state drives the chip button re-renders
   const activeSurfacesRef = useRef<Set<string>>(new Set());
-  const activeLevelsRef   = useRef<Set<string>>(new Set());
+  const activeLevelsRef   = useRef<Set<string>>(new Set(DEFAULT_LEVELS));
   const [chipSurfaces, setChipSurfaces] = useState<Set<string>>(new Set());
-  const [chipLevels,   setChipLevels]   = useState<Set<string>>(new Set());
+  // ATP + Challenger start lit (see DEFAULT_LEVELS). Until the visitor touches
+  // a level tile those lit tiles are only a hint: the view is "everything but
+  // ITF", and search still looks through ITF too.
+  const [chipLevels,   setChipLevels]   = useState<Set<string>>(new Set(DEFAULT_LEVELS));
+  const levelsTouchedRef = useRef(false);
+  // The toggle event on <details> is dispatched asynchronously, so a flag
+  // that flips back synchronously is racy: any onToggle that fires while this
+  // timestamp window is open is treated as part of a bulk open/close (or the
+  // initial everything-open render) and skips its side effects.
+  const bulkToggleUntilRef = useRef(0);
 
   // Tracks whether chip filtering has mutated the week groups (hidden rows /
   // weeks, rewritten counts) so they can be restored when filters clear.
@@ -288,6 +307,8 @@ export default function WeekTournamentPicker({
   // sessionStorage is the reliable fallback for back navigation because
   // history.replaceState can be lost when Next.js's router pushes a new entry.
   useLayoutEffect(() => {
+    // Every week renders open: ignore the toggle events that causes.
+    bulkToggleUntilRef.current = Date.now() + 1500;
     // Keyed per year: a remembered week from 2023 must never yank the 2026
     // schedule to the wrong place ("back button takes me where I wasn't").
     let stored: string | null = null;
@@ -302,7 +323,9 @@ export default function WeekTournamentPicker({
     if (!el) return;
     el.open = true;
     const scroll = () => {
-      const top = el.getBoundingClientRect().top + window.scrollY - 16;
+      // Leave room for the nav the sticky week header sits under.
+      const nav = document.querySelector('.site-nav')?.getBoundingClientRect().height ?? 0;
+      const top = el.getBoundingClientRect().top + window.scrollY - nav - 8;
       window.scrollTo(0, Math.max(0, top));
     };
     const t1 = window.setTimeout(scroll, 100);
@@ -337,7 +360,7 @@ export default function WeekTournamentPicker({
   // Week-grouped row filtering. Runs even with no chips active because ITF
   // rows are hidden by default — the ITF World Tennis Tour only appears while
   // the ITF pill is selected, so ~1000 events/season don't swamp the schedule.
-  const filterWeekGroups = useCallback((surfaces: Set<string>, levels: Set<string>) => {
+  const filterWeekGroups = useCallback((surfaces: Set<string>, levels: ReadonlySet<string>) => {
     const root = weekRef.current;
     if (!root) return;
     weekGroupsMutated.current = true;
@@ -371,7 +394,7 @@ export default function WeekTournamentPicker({
     const query = rawValue.trim();
     const needle = normalizeForSearch(query);
     const surfaces = activeSurfacesRef.current;
-    const levels   = activeLevelsRef.current;
+    const levels   = levelsTouchedRef.current ? activeLevelsRef.current : NO_LEVELS;
 
     // Search text active → flat results list (chips, if any, also narrow it).
     // Unlike the browse view, search matches EVERYTHING including ITF — typing
@@ -425,7 +448,7 @@ export default function WeekTournamentPicker({
       const levels = Array.from(activeLevelsRef.current);
       const search = inputRef.current?.value ?? '';
       const key = `scheduleFilter:${year}`;
-      if (surfaces.length || levels.length || search) {
+      if (surfaces.length || levelsTouchedRef.current || search) {
         sessionStorage.setItem(key, JSON.stringify({ surfaces, levels, search }));
       } else {
         sessionStorage.removeItem(key);
@@ -450,6 +473,8 @@ export default function WeekTournamentPicker({
           { surfaces?: string[]; levels?: string[]; search?: string };
         activeSurfacesRef.current = new Set(surfaces);
         activeLevelsRef.current = new Set(levels);
+        // A saved filter is always one the visitor chose, so its levels count.
+        levelsTouchedRef.current = true;
         setChipSurfaces(new Set(surfaces));
         setChipLevels(new Set(levels));
         el.value = search;
@@ -487,6 +512,7 @@ export default function WeekTournamentPicker({
     const next = new Set(activeLevelsRef.current);
     if (next.has(level)) next.delete(level); else next.add(level);
     activeLevelsRef.current = next;
+    levelsTouchedRef.current = true;
     setChipLevels(new Set(next));
     applyFilter(inputRef.current?.value ?? '');
     persistFilter();
@@ -496,13 +522,9 @@ export default function WeekTournamentPicker({
   // collapse them all instead — same button toggles direction so it doesn't
   // crowd the filter row with two pills. "Visible" means not hidden by an
   // active chip filter; filtered-out weeks keep whatever open state they had.
+  // Weeks start open, so the first press collapses everything.
   //
-  // The toggle event on <details> is dispatched asynchronously, so a flag
-  // that flips back synchronously after the loop is racy. A short-lived
-  // timestamp window is reliable: any onToggle that fires while the window
-  // is open is treated as part of the bulk op and skips its side effects.
-  const [allExpanded, setAllExpanded] = useState(false);
-  const bulkToggleUntilRef = useRef(0);
+  const [allExpanded, setAllExpanded] = useState(true);
   const handleExpandToggle = useCallback(() => {
     vibrate();
     const allDetails = weekRef.current?.querySelectorAll<HTMLDetailsElement>('details[data-week-key]');
@@ -551,7 +573,7 @@ export default function WeekTournamentPicker({
       </div>
 
       {/* Filter chips + expand-all pill */}
-      <div className="chip-row">
+      <div className="chip-row chip-row--tiles">
         {surfaces.map(surface => (
           <button
             key={surface}
@@ -570,14 +592,11 @@ export default function WeekTournamentPicker({
             {level}
           </button>
         ))}
-        {/* Spacer pushes the expand toggle to the right on wide screens; on
-            mobile it just wraps onto the next line with the other pills. */}
-        <span className="chip-row__spacer" />
         <button
           type="button"
           onClick={handleExpandToggle}
           aria-label={allExpanded ? 'Collapse all weeks' : 'Expand all weeks'}
-          className={`chip${allExpanded ? ' chip--on' : ''}`}
+          className="chip chip--link"
         >
           <span className="chip__icon" aria-hidden="true">{allExpanded ? '▲' : '▼'}</span>
           {allExpanded ? 'Collapse all' : 'Expand all'}
@@ -635,18 +654,18 @@ export default function WeekTournamentPicker({
               }
             }}
             className="week-card"
+            open
           >
             <summary className="week-card__summary">
               <div>
                 <div className="week-card__title">
-                  {group.week === null ? 'Week NA' : `Week ${group.week}`}
+                  {group.startDate ? formatDate(group.startDate) : weekLabel(group.week)}
                   {group.key === currentWeekKey && (
                     <span className="tag-soft tag-soft--brand">Current</span>
                   )}
                 </div>
                 <div className="week-card__sub">
-                  {group.startDate ? formatDate(group.startDate) : 'NA'}
-                  {' · '}
+                  {group.startDate && <><span>{weekLabel(group.week)}</span>{' · '}</>}
                   <span data-week-count data-week-total={group.tournaments.length}>
                     {group.tournaments.length}{' '}
                     {group.tournaments.length === 1 ? 'tournament' : 'tournaments'}
@@ -669,7 +688,6 @@ export default function WeekTournamentPicker({
                 >
                   <TournamentRowBody
                     tournament={tournament}
-                    dateText={tournament.start_date ? formatDate(tournament.start_date) : 'NA'}
                     extraTag={displayMode === 'continuation' ? <span className="tag-soft">in progress</span> : undefined}
                   />
                 </Link>

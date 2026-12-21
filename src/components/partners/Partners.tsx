@@ -135,7 +135,7 @@ export default function Partners() {
         disabled={busy}
         onClick={() => (p.id ? void act({ action: asked ? 'cancelAsk' : 'ask', week: board.week, userId: p.id }) : join())}
       >
-        {asked ? 'Asked ✓' : 'Ask to play'}
+        {asked ? 'Asked ✓' : 'Ask'}
       </button>
     );
   };
@@ -145,8 +145,8 @@ export default function Partners() {
       {board.me && (
         <div className={s.row}>
           <p className={`${s.muted} ${s.grow}`}>
-            You&apos;re <strong>{board.me.name}</strong>
-            {board.me.rank != null && ` · best rank ${board.me.rank}`}
+            <strong>{board.me.name}</strong>
+            {board.me.rank != null && ` · #${board.me.rank}`}
           </p>
           <button type="button" className={s.change} disabled={busy} onClick={() => setSheet({ kind: 'claim' })}>
             Change
@@ -222,7 +222,7 @@ export default function Partners() {
           {board.myPost && (
             <div className={s.row}>
               <div className={s.grow}>
-                <h2 className={s.lookingTitle}>You&apos;re looking</h2>
+                <h2 className={s.lookingTitle}>Looking for a partner</h2>
                 <p className={s.lookingWhere}>
                   {board.events.filter((e) => board.myPost!.eventIds.includes(e.id)).map((e) => e.name).join(', ')}
                   {board.myPost.side !== 'either' && ` · ${sideLabel(board.myPost.side)}`}
@@ -261,7 +261,6 @@ export default function Partners() {
               </div>
             </div>
           ))}
-          {board.myPost && board.requests.length === 0 && <p className={s.muted}>We&apos;ll tell you when someone asks.</p>}
         </section>
       )}
 
