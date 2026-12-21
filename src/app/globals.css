@@ -1417,9 +1417,9 @@ html.in-app .app-tabbar {
   flex: 1 1 auto;
   padding: 3px;
   gap: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface-subtle);
 }
 .saved-tabs__tab {
   flex: 1 1 0;
@@ -1429,7 +1429,7 @@ html.in-app .app-tabbar {
   gap: 6px;
   padding: 8px 6px;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: 8px;
   background: none;
   font: inherit;
   font-size: 14px;
@@ -1437,7 +1437,7 @@ html.in-app .app-tabbar {
   color: var(--text-muted);
   cursor: pointer;
 }
-.saved-tabs__tab--on { background: var(--brand-ink); color: #fff; }
+.saved-tabs__tab--on { background: var(--segment-on); color: var(--text-strong); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
 .saved-tabs__count {
   min-width: 18px;
   padding: 0 5px;
@@ -1447,7 +1447,7 @@ html.in-app .app-tabbar {
   background: var(--bg);
   color: var(--text-muted);
 }
-.saved-tabs__tab--on .saved-tabs__count { background: rgba(255, 255, 255, 0.22); color: #fff; }
+.saved-tabs__tab--on .saved-tabs__count { background: var(--brand-ink); color: #fff; }
 .saved__edit { font-size: 14px; font-weight: 600; text-decoration: none; }
 .saved__empty { margin: 20px 0; font-size: 14px; color: var(--text-muted); }
 
@@ -1455,13 +1455,13 @@ html.in-app .app-tabbar {
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  border: 0;
+  border-radius: 14px;
   background: var(--surface);
   overflow: hidden;
 }
 .saved-row { display: flex; align-items: center; }
-.saved-row + .saved-row { border-top: 1px solid var(--border); }
+.saved-row + .saved-row { border-top: 1px solid var(--border-inner); }
 .saved-row__link {
   flex: 1 1 auto;
   min-width: 0;
@@ -1787,8 +1787,8 @@ html.in-app .site-nav--brand .site-nav__title { display: none; }
   gap: 10px;
   margin: 0 0 12px;
   padding: 13px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  border: 0;
+  border-radius: 14px;
   background: var(--surface);
   color: var(--text-muted);
   text-decoration: none;
@@ -1808,7 +1808,7 @@ html.in-app .site-nav--brand .site-nav__title { display: none; }
   text-decoration: none;
   font-variant-numeric: tabular-nums;
 }
-.saved-row__spend--empty { padding: 3px 11px; border: 1px solid var(--border); border-radius: 999px; }
+.saved-row__spend--empty { padding: 3px 11px; border: 0; border-radius: 999px; background: var(--surface-subtle); }
 .exp-total { display: flex; flex-direction: column; gap: 2px; margin: 0 0 16px; }
 .exp-total__label { font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .exp-total__value { font-size: 30px; font-weight: 800; color: var(--text-strong); font-variant-numeric: tabular-nums; line-height: 1.2; }
@@ -1818,8 +1818,8 @@ html.in-app .site-nav--brand .site-nav__title { display: none; }
   gap: 10px;
   margin: 0 0 20px;
   padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  border: 0;
+  border-radius: 14px;
   background: var(--surface);
 }
 .exp-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
@@ -1830,9 +1830,9 @@ html.in-app .site-nav--brand .site-nav__title { display: none; }
   gap: 4px;
   min-width: 0;
   padding: 9px 2px 7px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: 10px;
-  background: none;
+  background: var(--surface-subtle);
   font: inherit;
   font-size: 11.5px;
   font-weight: 600;
@@ -1857,7 +1857,7 @@ html.in-app .site-nav--brand .site-nav__title { display: none; }
 }
 .exp-item { display: flex; align-items: center; gap: 10px; padding: 12px 14px; font-size: 14.5px; }
 .exp-item--link { color: inherit; text-decoration: none; }
-li + li > .exp-item, li.exp-item + li.exp-item { border-top: 1px solid var(--border); }
+li + li > .exp-item, li.exp-item + li.exp-item { border-top: 1px solid var(--border-inner); }
 .exp-item__note { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .exp-item__amount { font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .exp-item__remove { border: 0; background: none; padding: 4px 2px 4px 8px; color: var(--text-faint); font-size: 14px; cursor: pointer; }
