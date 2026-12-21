@@ -1001,7 +1001,7 @@ td {
   color: var(--text-faint);
 }
 .sched-card {
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r-md);
   background: var(--surface);
   padding: 14px 16px;
@@ -1101,7 +1101,7 @@ td {
   .sched-cond:first-child { grid-column: 1 / -1; }
 }
 /* °C · m / °F · ft — the site's one units setting (src/lib/units.ts). */
-.units-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-alt); flex-shrink: 0; }
+.units-switch { display: inline-flex; gap: 2px; padding: 2px; border: 0; border-radius: 8px; background: var(--surface-subtle); flex-shrink: 0; }
 .units-switch button {
   border: none;
   background: none;
@@ -1215,11 +1215,10 @@ td {
 /* ─── Alerts ────────────────────────────────────────────────────────────────── */
 
 .card {
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r-lg);
   padding: 22px;
   background: var(--surface);
-  box-shadow: var(--shadow-1);
 }
 
 .check-option {
@@ -1229,12 +1228,12 @@ td {
   font-size: 15px;
   cursor: pointer;
   padding: 10px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: 10px;
-  background: var(--surface-alt);
+  background: var(--surface-subtle);
   transition: border-color 140ms ease, background 140ms ease;
 }
-.check-option:hover { border-color: var(--text-faint); }
+.check-option:hover { background: var(--border); }
 .check-option--on {
   border-color: var(--brand-ink);
   background: var(--brand-soft);
@@ -1268,10 +1267,9 @@ td {
 [data-theme="dark"] .form-status--error { color: #f87171; }
 
 .rules-card {
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r-md);
   background: var(--surface);
-  box-shadow: var(--shadow-1);
   padding: 16px 18px;
 }
 .rules-card h3 {
@@ -1531,10 +1529,9 @@ html.in-app .app-tabbar {
 .alert-offer {
   margin: 0 0 20px;
   padding: 16px 16px 14px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--brand-ink);
+  border: 0;
   border-radius: var(--r-md);
-  background: var(--surface);
+  background: var(--brand-soft);
 }
 .alert-offer__head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
 .alert-offer__head svg { flex-shrink: 0; color: var(--brand-ink); }
@@ -1587,7 +1584,7 @@ html.in-app .alert-offer__actions .btn { width: 100%; padding: 12px 16px; font-s
 .add-picker {
   margin-bottom: 14px;
   padding: 12px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r-md);
   background: var(--surface);
 }
@@ -1630,7 +1627,7 @@ html.in-app .alert-offer__actions .btn { width: 100%; padding: 12px 16px; font-s
 html.in-app .alerts-card { padding: 0; border: 0; background: none; box-shadow: none; }
 html.in-app .alerts-card--subscribed {
   padding: 16px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r-md);
   background: var(--surface);
 }
@@ -1694,7 +1691,7 @@ html.in-app .alerts-group .check-option input:checked::before { transform: trans
 html.in-app .alerts-submit { flex-direction: column; }
 html.in-app .alerts-submit > * { width: 100%; flex: none !important; }
 html.in-app .alerts-rules {
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r-md);
   background: var(--surface);
   padding: 0 14px;
@@ -1732,7 +1729,7 @@ html.in-app .alerts-group--master-off {
 .alerts-email {
   margin-top: 8px;
   padding: 16px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r-md);
   background: var(--surface);
 }
@@ -1879,7 +1876,7 @@ li + li > .exp-item, li.exp-item + li.exp-item { border-top: 1px solid var(--bor
 .exp-stats dd { margin: 0; font-size: 24px; font-weight: 800; color: var(--text-strong); line-height: 1.25; font-variant-numeric: tabular-nums; }
 .exp-heading { margin: 16px 0 8px; }
 .exp-controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 18px; }
-.result-card { margin: 14px 0 4px; padding: 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.result-card { margin: 14px 0 4px; padding: 14px; border: 0; border-radius: 14px; background: var(--surface); }
 .result-card__title { margin: 0 0 10px; font-size: 15px; font-weight: 700; color: var(--text-strong); }
 .result-card__note { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
 .result-row { margin-top: 12px; }
@@ -1891,9 +1888,9 @@ li + li > .exp-item, li.exp-item + li.exp-item { border-top: 1px solid var(--bor
   flex: 1 1 0;
   min-width: 26px;
   padding: 9px 0;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: 7px;
-  background: none;
+  background: var(--surface-subtle);
   font: inherit;
   font-size: 11.5px;
   font-weight: 700;
