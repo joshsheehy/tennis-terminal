@@ -193,13 +193,43 @@ const FILTER_LABEL: Record<string, string> = {
   doubles_in: 'Doubles entry only',
 };
 
-function EventRow({ e, byDeadline }: { e: EntryRow; byDeadline: boolean }) {
+type Pill = { label: string; text: string; tone: Tone };
+
+/** The few facts a list row needs, one short pill each, limited to the side the player asked about. */
+function pillsFor(e: EntryRow, played: boolean, fs: ReturnType<typeof fact>, fd: ReturnType<typeof fact>, filter: string | undefined): Pill[] {
+  const wantSingles = filter !== 'doubles_in';
+  const wantDoubles = !filter || filter === 'doubles_in';
+  const out: Pill[] = [];
+  const rec = (label: string, r: Record5 | null | undefined) => {
+    if (r) out.push({ label, text: ofText(r), tone: recordTone(r) });
+  };
+  if (wantSingles && e.singles) {
+    if (played && fs) out.push({ label: 'Singles', text: fs.label, tone: fs.tone });
+    else if (filter === 'singles_main_draw') rec('Main draw', e.singles.main_draw_record);
+    else if (filter === 'singles_qualifying_or_better') rec('Quali or better', e.singles.main_or_qualifying_record);
+    else {
+      rec('Main', e.singles.main_draw_record);
+      rec('Quali', e.singles.main_or_qualifying_record);
+    }
+  }
+  if (wantDoubles && e.doubles) {
+    if (played && fd) out.push({ label: 'Doubles', text: fd.label, tone: fd.tone });
+    else {
+      const qual = Boolean(e.doubles.main_or_qualifying_record);
+      rec(qual ? 'Dbls main' : 'Doubles', e.doubles.entry_record);
+      if (qual) rec('Dbls quali', e.doubles.main_or_qualifying_record);
+    }
+  }
+  return out;
+}
+
+function EventRow({ e, byDeadline, compact, filter }: { e: EntryRow; byDeadline: boolean; compact: boolean; filter?: string }) {
   const year = e.week_of.slice(0, 4);
   const fs = e.singles ? fact(e.singles.against_latest_cut, year, e.cuts_by_season, 'singles') : null;
   const fd = e.doubles ? fact(e.doubles.against_latest_cut, year, e.cuts_by_season, 'doubles') : null;
   const played = Boolean(fs || fd);
   const dl = e.next_deadline;
-  const urgent = dl ? dl.days_left <= 7 : false;
+  const urgent = dl ? dl.days_left <= 2 : false;
   // ATP 500s hold a doubles qualifying draw: show it beside the main draw, two tiles to a row
   const dblQual = !played && Boolean(e.doubles?.main_or_qualifying_record);
   const count = played ? (e.singles ? 2 : 1) : (e.singles ? 2 : 0) + (e.doubles ? (dblQual ? 2 : 1) : 0);
@@ -224,7 +254,16 @@ function EventRow({ e, byDeadline }: { e: EntryRow; byDeadline: boolean }) {
           </span>
         ) : null}
       </div>
-      {cols > 0 ? (
+      {compact ? (
+        <div className={styles.pills}>
+          {pillsFor(e, played, fs, fd, filter).map((p) => (
+            <span key={p.label} className={`${styles.pill} ${styles[p.tone]}`}>
+              {p.label} <b>{p.text}</b>
+            </span>
+          ))}
+          {pillsFor(e, played, fs, fd, filter).length === 0 ? <span className={styles.noCut}>no cut on record yet</span> : null}
+        </div>
+      ) : cols > 0 ? (
         <div className={styles.stats} style={{ '--cols': cols } as CSSProperties}>
           {played ? (
             <>
@@ -247,7 +286,10 @@ function EventRow({ e, byDeadline }: { e: EntryRow; byDeadline: boolean }) {
 
 function EntriesCard({ data }: { data: EntryData }) {
   const [all, setAll] = useState(false);
-  const rows = all ? data.events : data.events.slice(0, 10);
+  // one named event gets the full tiles; a list stays calm: five compact rows, the rest on request
+  const single = Boolean(data.tournament_asked) && data.events_total === 1;
+  const preview = single ? 10 : 5;
+  const rows = all ? data.events : data.events.slice(0, preview);
   const byDeadline = data.sort === 'deadline';
   const [from, to] = data.window.split(' to ');
   return (
@@ -276,26 +318,32 @@ function EntriesCard({ data }: { data: EntryData }) {
       {data.events.length > 0 ? (
         <ul className={styles.events}>
           {rows.map((e) => (
-            <EventRow key={`${e.week_of}-${e.name}`} e={e} byDeadline={byDeadline} />
+            <EventRow key={`${e.week_of}-${e.name}`} e={e} byDeadline={byDeadline} compact={!single} filter={data.filter} />
           ))}
         </ul>
       ) : null}
-      {data.events.length > 10 ? (
+      {data.events.length > preview ? (
         <button className={styles.moreBtn} onClick={() => setAll((v) => !v)}>
           {all ? 'Show fewer' : `Show all ${data.events.length}`}
         </button>
       ) : null}
 
-      <div className={styles.legend}>
-        <span className={styles.legendDots} aria-hidden="true">
-          <i className={styles.dotOn} />
-          <i className={styles.dotOff} />
-        </span>
-        <p>
-          One dot per past season, oldest to newest: <b>filled</b> means your ranking would have got in at that event&apos;s real cut. <b>Quali</b> means at least qualifying.
+      {single ? (
+        <div className={styles.legend}>
+          <span className={styles.legendDots} aria-hidden="true">
+            <i className={styles.dotOn} />
+            <i className={styles.dotOff} />
+          </span>
+          <p>
+            One dot per past season, oldest to newest: <b>filled</b> means your ranking would have got in at that event&apos;s real cut. <b>Quali</b> means at least qualifying.
+          </p>
+        </div>
+      ) : (
+        <p className={styles.legendLine}>
+          Each number is how many of the last 5 years your ranking would have got in.
           {data.projected_events ? ` ${data.projected_events} events use last season's dates.` : ''}
         </p>
-      </div>
+      )}
     </section>
   );
 }
