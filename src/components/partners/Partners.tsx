@@ -1,5 +1,6 @@
 'use client';
 
+import { useKeyboardInset } from '@/lib/use-keyboard-inset';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Board } from '@/lib/partners';
@@ -382,8 +383,9 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+  const keyboardInset = useKeyboardInset();
   return (
-    <div className={s.backdrop} onClick={onClose}>
+    <div className={s.backdrop} style={keyboardInset ? { paddingBottom: keyboardInset } : undefined} onClick={onClose}>
       <div className={s.sheet} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className={s.row}>
           <h2 className={`${s.sheetTitle} ${s.grow}`}>{title}</h2>

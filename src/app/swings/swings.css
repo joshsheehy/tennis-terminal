@@ -550,6 +550,13 @@
   padding: 0 16px 10px;
   border-bottom: 1px solid var(--border-inner);
 }
+.rank-bar--editing {
+  /* The form and its search results scroll inside the sheet instead of running off the bottom. */
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .rank-bar-display {
   display: flex;
   align-items: center;

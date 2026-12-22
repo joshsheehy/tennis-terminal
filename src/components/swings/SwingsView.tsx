@@ -12,6 +12,7 @@ import type { SwingsPageData, SwingMapEvent, CutSeriesByDraw } from '@/lib/swing
 import type { EditionConditions } from '@/lib/conditions';
 import ConditionsBlock from './ConditionsBlock';
 import { usePlayerProfile, PlayerPicker, shortName, type PlayerProfile } from './PlayerProfile';
+import { useKeyboardInset } from '@/lib/use-keyboard-inset';
 import { useImperial } from '@/lib/units';
 import { LevelGroup, levelRank } from '@/lib/swings';
 import {
@@ -1285,11 +1286,35 @@ function BuilderPanel({
     </div>
   ) : null;
 
+  const keyboardInset = useKeyboardInset();
+  // Remembers the sheet size from before typing, to hand the map back once the editor closes.
+  const sheetBeforeTyping = useRef<SheetState | null>(null);
+  useEffect(() => {
+    if (!editingRank && sheetBeforeTyping.current) {
+      setState(sheetBeforeTyping.current === 'collapsed' ? 'half' : sheetBeforeTyping.current);
+      sheetBeforeTyping.current = null;
+    }
+  }, [editingRank, setState]);
+
   // Pinned, always-visible rank bar at the top of the sheet. Shows the entered
   // ranking ("You: #250 singles · #180 doubles") with an edit affordance, and
   // flips to the compact inputs when editing or before a ranking is set.
+  // Typing a name or a ranking: the sheet goes full height so the field sits at the top of the
+  // screen with its results between it and the keyboard. When the keyboard closes, iOS can leave
+  // the page panned, so put it back.
   const rankBar = (
-    <div className="rank-bar">
+    <div
+      className={`rank-bar${editingRank ? ' rank-bar--editing' : ''}`}
+      style={editingRank && keyboardInset ? { paddingBottom: keyboardInset } : undefined}
+      onFocus={(e) => {
+        if (!(e.target instanceof HTMLInputElement)) return;
+        sheetBeforeTyping.current ??= state;
+        setState('full');
+      }}
+      onBlur={(e) => {
+        if (e.target instanceof HTMLInputElement) window.setTimeout(() => window.scrollTo(0, 0), 100);
+      }}
+    >
       {!showRank && !editingRank ? (
         // Before any ranking: one tidy line instead of two empty boxes.
         <button className="rank-bar-prompt" onClick={() => setEditingRank(true)}>
