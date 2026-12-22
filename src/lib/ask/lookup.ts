@@ -6,6 +6,7 @@
 //   - entry chances, calendar and deadlines live in planner.ts (entryCheck)
 // Import this module only after ./env.ts has run.
 
+import { afterAltsRank } from '../trend-cut';
 import {
   getCutoffSnapshotsForEditionIds,
   getScheduleForYear,
@@ -88,7 +89,7 @@ export function headlineCut(c: CutoffSnapshot, level: string): DrawCut {
     cut,
     status,
     direct_acceptance: c.last_direct_acceptance_rank,
-    after_alternates: c.last_alternate_rank,
+    after_alternates: afterAltsRank(c),
     doubles_onsite: c.challenger_doubles_onsite_cut_rank,
     alternates_in: c.alternate_entries_count ?? 0,
     lucky_losers: c.lucky_loser_count ?? 0,
