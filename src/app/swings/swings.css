@@ -965,7 +965,8 @@
 }
 .sheet--collapsed { height: calc(84px + var(--bottom-safe)); }
 .sheet--half { height: 46dvh; }
-.sheet--full { height: 88dvh; }
+/* Never taller than the space under the header, or the drag handle hides behind it. */
+.sheet--full { height: min(88dvh, calc(100% - 8px)); }
 /* Grip row is the drag handle; touch-action:none lets a touch drag move the
    sheet instead of scrolling the page. Generous padding = bigger drag target. */
 .sheet-grip-row {
