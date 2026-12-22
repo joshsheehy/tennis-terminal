@@ -95,11 +95,10 @@ function hasDraw(row: EditionCoverageRow, draw: DrawKey) {
   }
 }
 
+// Only the edition's own season. This used to also offer year-1 and year+1, so when this season's sheet
+// was empty or not yet posted the cut sync took last year's and stored it here (see src/lib/sheet-season.ts).
 function candidateYears(row: EditionCoverageRow) {
-  const startCalendarYear = Number(row.start_date.slice(0, 4));
-  return Array.from(new Set([row.year, startCalendarYear, startCalendarYear - 1, startCalendarYear + 1])).filter(
-    (year) => Number.isFinite(year)
-  );
+  return [row.year];
 }
 
 function confidenceFor(row: EditionCoverageRow, code: string | null) {
