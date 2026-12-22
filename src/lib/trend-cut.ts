@@ -15,3 +15,14 @@ export function trendCut(c: CutoffSnapshot, event: 'singles' | 'doubles'): numbe
   if (direct == null) return afterAlt;
   return afterAlt != null ? Math.max(direct, afterAlt) : direct;
 }
+
+/**
+ * The "N after alts" figure under a cut in the tournament table: only when an alternate got in below the
+ * last direct acceptance. Display information; entry verdicts do not use it.
+ */
+export function afterAltsRank(c: CutoffSnapshot): number | null {
+  const direct = c.last_direct_acceptance_rank ?? null;
+  const afterAlt = c.after_alt_rank ?? c.last_alternate_rank ?? null;
+  if (c.alt_unranked || afterAlt == null) return null;
+  return direct == null || afterAlt > direct ? afterAlt : null;
+}
