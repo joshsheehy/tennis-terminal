@@ -68,7 +68,7 @@ details.card summary { cursor: pointer; font-size: 14px; font-weight: 600; min-h
 .change { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--surface-subtle); color: var(--brand-ink); font-size: 14px; font-weight: 700; }
 
 .backdrop { position: fixed; inset: 0; z-index: 3000; background: rgba(20, 19, 17, 0.45); display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-.sheet { width: 100%; max-width: 560px; max-height: 85dvh; overflow-y: auto; background: var(--surface); border-radius: 20px 20px 0 0; padding: 14px 18px calc(18px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 10px; }
+.sheet { width: 100%; max-width: 560px; max-height: min(85dvh, 100%); overflow-y: auto; background: var(--surface); border-radius: 20px 20px 0 0; padding: 14px 18px calc(18px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 10px; }
 .sheetTitle { margin: 0; font-size: 19px; font-weight: 700; color: var(--text-strong); }
 .cities { display: flex; flex-wrap: wrap; gap: 8px; }
 .choice { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 46px; padding: 6px 14px; border: 1.5px solid transparent; border-radius: 12px; background: var(--surface-subtle); color: var(--text-strong); font-size: 14px; font-weight: 700; }

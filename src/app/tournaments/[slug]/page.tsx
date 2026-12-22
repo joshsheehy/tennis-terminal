@@ -9,6 +9,7 @@ import { CutoffSnapshot } from '@/lib/types';
 import { ALL_EDITIONS } from '@/lib/tournament-data';
 import { CURRENT_SEASON, EARLIEST_SEASON, LATEST_SEASON, isAvailableSeason } from '@/lib/seasons';
 import { backLinkFor } from '@/lib/back-link';
+import { trendCut } from '@/lib/trend-cut';
 import { resolveTournamentPtlCode } from '@/lib/tournament-links';
 import { SITE_NAME, SITE_URL } from '@/lib/brand';
 import { shareMetadata } from '@/lib/share-meta';
@@ -520,18 +521,14 @@ export default async function TournamentDetailPage({
       : [];
 
   // Cut per year for each draw, oldest→newest, for the hero trend chart.
-  // Prefer the post-alternates ("real") cut when it was recorded; Challenger
-  // doubles uses the advanced-entry team cut. ALT/LL counts ride along for
-  // the bar tooltips.
+  // Same number as the table (see trendCut). ALT/LL counts ride along for the
+  // bar tooltips.
   const trendPoints = (event: 'singles' | 'doubles', draw: 'main' | 'qualifying'): CutTrendPoint[] =>
     rows
       .map((row): CutTrendPoint | null => {
         const c = findCutoff(row.cutoffs, event, draw);
         if (!c || isTombstone(c)) return null;
-        const cut =
-          event === 'doubles'
-            ? c.challenger_doubles_advanced_cut_rank ?? c.last_alternate_rank ?? c.last_direct_acceptance_rank
-            : c.last_alternate_rank ?? c.last_direct_acceptance_rank;
+        const cut = trendCut(c, event);
         return cut != null
           ? {
               year: row.edition.year,
