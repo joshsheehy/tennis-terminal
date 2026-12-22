@@ -7,6 +7,7 @@ import {
 } from '@/lib/cutoff-pdf-parser';
 import { ANOMALY_TAG, checkRankAnomaly } from '@/lib/cutoff-anomaly';
 import { ALL_EDITIONS } from '@/lib/tournament-data';
+import { sheetIsFromSeason } from '@/lib/sheet-season';
 
 function getLevelForSlug(slug: string): string | null {
   let bestLevel: string | null = null;
@@ -200,6 +201,14 @@ async function storeParsedCut({
   url: string;
   parsed: Awaited<ReturnType<typeof fetchAndParseOfficialPdfCutoff>>;
 }) {
+  // Never store one season's sheet against another's edition (see src/lib/sheet-season.ts).
+  if (!sheetIsFromSeason(url, year)) {
+    return NextResponse.json(
+      { ok: false, error: `That sheet is from another season, not ${year}: ${url}` },
+      { status: 409 }
+    );
+  }
+
   // Sanity-check the parsed LDA rank against the tournament's level. A blank
   // LDA footer can leave the parser latching onto a nearby seed bracket or
   // draw-position number — Tokyo 2024 / Paris 2025 both produced single-digit

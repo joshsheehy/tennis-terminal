@@ -44,13 +44,20 @@ jobs:
 
       - name: Fetch and parse ITF calendar on this runner
         run: |
-          # A year input limits the run. The default is the two previous
-          # seasons, this one, and NEXT one: the next season's calendar fills
-          # in on itftennis.com from autumn, and a fixed list (it used to be
-          # "2024 2025 2026") meant 2027 was never requested at all. A season
-          # ITF hasn't published yet just logs a warning below.
+          # A year input limits the run. The default is this season and the NEXT
+          # one (the next season's calendar fills in from autumn), plus the two
+          # finished ones on Sundays only.
+          #
+          # ORDER MATTERS. itftennis.com bot-blocks the runner after roughly a
+          # dozen requests. Fetching 2024 and 2025 first used up that budget on
+          # seasons that no longer change, so 2026 and 2027 were refused for five
+          # days running (17-21 Dec 2026) and the data sync failed as stale.
           THIS_YEAR=$(date -u +%Y)
-          YEARS="${YEAR:-$((THIS_YEAR - 2)) $((THIS_YEAR - 1)) $THIS_YEAR $((THIS_YEAR + 1))}"
+          DEFAULT_YEARS="$THIS_YEAR $((THIS_YEAR + 1))"
+          if [ "$(date -u +%u)" = "7" ]; then
+            DEFAULT_YEARS="$DEFAULT_YEARS $((THIS_YEAR - 1)) $((THIS_YEAR - 2))"
+          fi
+          YEARS="${YEAR:-$DEFAULT_YEARS}"
           echo "Seasons: $YEARS"
           ok=0
           for Y in $YEARS; do
