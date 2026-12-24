@@ -4,6 +4,7 @@ import { revalidateTag } from 'next/cache';
 import { pool } from '@/lib/db';
 import { ALL_EDITIONS } from '@/lib/tournament-data';
 import { DISCONTINUED_TOURNAMENTS } from '@/lib/discontinued-tournaments';
+import { LEVEL_HISTORY } from '@/lib/level-history';
 import { CANCELLED_EDITIONS } from '@/lib/cancelled-editions';
 import { ATP_WEEK_SQL, EDITION_IN_ITS_SEASON_SQL } from '@/lib/atp-week';
 
@@ -200,6 +201,20 @@ export async function GET() {
     });
   }
 
+  // Put back the level a tournament had at the time (see src/lib/level-history.ts). Runs after the
+  // upserts above so a newer level copied onto an old edition does not stick.
+  let levelsRestored = 0;
+  for (const rule of LEVEL_HISTORY) {
+    const res = await pool.query(
+      `update tournament_editions te
+       set level = $1, updated_at = now()
+       from tournaments t
+       where te.tournament_id = t.id and t.slug = $2 and te.year < $3 and te.level is distinct from $1`,
+      [rule.level, rule.slug, rule.beforeYear]
+    );
+    levelsRestored += res.rowCount ?? 0;
+  }
+
   // Bust the schedule cache so the home page reflects this sync immediately
   // instead of waiting up to 5 minutes for the unstable_cache revalidate
   // window to expire. Tag matches the one set on getCachedSchedule() in
@@ -221,6 +236,7 @@ export async function GET() {
     staleHidden: staleResult.rows,
     discontinuedSweeps: discontinuedResults,
     cancelledSweeps: cancelledResults,
+    levelsRestored,
     cacheRevalidated: true,
     failed,
   });

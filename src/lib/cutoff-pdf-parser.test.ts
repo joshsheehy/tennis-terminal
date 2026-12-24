@@ -526,3 +526,21 @@ describe('isRealDrawSheet', () => {
     expect(isRealDrawSheet({ ...blank, open_places: 4, is_challenger_sheet: false }, 'qualifying')).toBe(true);
   });
 });
+
+describe('misspelled advance cut on Challenger doubles sheets', () => {
+  // Real boxes that left the advance cut blank on the site.
+  it.each([
+    ['avdance 666 / on-site 725', 666, 725],
+    ['Adv . 1128 / On-site 1688', 1128, 1688],
+    ['Adv, 379 / On-site 544', 379, 544],
+    ['Adavance 572 / On-Site 553', 572, 553],
+    ['Advnced - 371 / On site - 297', 371, 297],
+    ['Adv - 302 / On-Site - 327', 302, 327],
+  ])('reads "%s"', (box, advanced, onsite) => {
+    expect(extractChallengerDoublesCuts(box)).toEqual({ advanced, onsite });
+  });
+
+  it('does not take a misspelling that is not followed by an on-site figure', () => {
+    expect(extractChallengerDoublesCuts('Adavance 2024 Open').advanced).toBeNull();
+  });
+});
