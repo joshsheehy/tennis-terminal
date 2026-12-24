@@ -389,9 +389,6 @@ export default function Partners() {
           <button type="button" className={s.secondary} onClick={async () => { if (!(await act({ action: 'report', userId: sheet.userId, reason: 'not_them' }))) setNotice('Reported, thanks. We will look into it.'); setSheet(null); }}>
             Report: this isn&apos;t really them
           </button>
-          <button type="button" className={s.secondary} onClick={async () => { if (!(await act({ action: 'report', userId: sheet.userId, reason: 'abuse' }))) setNotice('Reported, thanks. We will look into it.'); setSheet(null); }}>
-            Report: abusive behavior
-          </button>
           <button type="button" className={`${s.secondary} ${s.danger}`} onClick={async () => { if (!(await act({ action: 'block', userId: sheet.userId }))) setNotice(`Blocked. You and ${sheet.name} will not see each other here.`); setSheet(null); }}>
             Block
           </button>
