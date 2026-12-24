@@ -525,6 +525,8 @@ export default async function TournamentDetailPage({
   // bar tooltips.
   const trendPoints = (event: 'singles' | 'doubles', draw: 'main' | 'qualifying'): CutTrendPoint[] =>
     rows
+      // Only 500s hold doubles qualifying; a year at another level has none to plot.
+      .filter((row) => event !== 'doubles' || draw !== 'qualifying' || row.edition.level === 'ATP 500')
       .map((row): CutTrendPoint | null => {
         const c = findCutoff(row.cutoffs, event, draw);
         if (!c || isTombstone(c)) return null;
@@ -544,13 +546,12 @@ export default async function TournamentDetailPage({
   // Slams split their draws across two tournament entries: the main event only
   // carries singles + doubles, the "<Slam> Qualifying" entry only the singles
   // qualifying line — the chart tabs mirror the same split.
-  const expectedTrend = expectedDrawsForLevel(current.level).filter(
-    (d): d is 'singles_main' | 'singles_qualifying' | 'doubles_main' => d !== 'doubles_qualifying'
-  );
+  const expectedTrend = expectedDrawsForLevel(current.level);
   const trendMeta = {
     singles_main: { label: 'Singles main', event: 'singles', draw: 'main' },
     singles_qualifying: { label: 'Singles Qs', event: 'singles', draw: 'qualifying' },
     doubles_main: { label: 'Doubles', event: 'doubles', draw: 'main' },
+    doubles_qualifying: { label: 'Doubles Qs', event: 'doubles', draw: 'qualifying' },
   } as const;
   const cutTrend: CutTrendSeries[] = expectedTrend.map((key) => ({
     key,

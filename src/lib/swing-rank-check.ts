@@ -13,6 +13,8 @@ export type CutReference = {
   qualCut: number | null;
   /** Season the reference cut is from (e.g. 2025 for a 2026 stop). */
   fromYear: number | null;
+  /** The season `qualCut` / `qualOpen` came from, when there is one. */
+  qualFromYear?: number;
   /** The main draw was not full (the sheet reported byes), so any ranking got in. */
   mainOpen?: boolean;
   /** The qualifying draw was not full, so any ranking got into qualifying. */

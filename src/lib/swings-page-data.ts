@@ -85,6 +85,8 @@ export type CutSeriesByDraw = {
   m?: Array<[number, number]>;
   q?: Array<[number, number]>;
   d?: Array<[number, number]>;
+  /** Doubles qualifying: ATP 500s only. */
+  dq?: Array<[number, number]>;
 };
 
 export type CutProjection = { cut: number; low: number; high: number };
@@ -137,9 +139,10 @@ export async function loadReferenceCutoffs(year: number): Promise<Record<string,
     from relevant r
     join tournament_editions te on te.tournament_id = r.id
     join cutoff_snapshots cs on cs.tournament_edition_id = te.id
-    where cs.last_direct_acceptance_rank is not null
+    where (cs.last_direct_acceptance_rank is not null
        or cs.challenger_doubles_advanced_cut_rank is not null
-       or cs.byes_count > 0
+       or cs.byes_count > 0)
+      and (cs.event_type = 'singles' or cs.draw_type = 'main' or te.level = 'ATP 500')
     order by r.slug, cs.event_type, cs.draw_type, te.year desc
     `,
     [year]
@@ -157,6 +160,8 @@ export async function loadReferenceCutoffs(year: number): Promise<Record<string,
     // The sheet reported byes: the draw was not full, so any ranking got in (even when its box still names
     // the lowest player in). A Challenger doubles advance cut is a real cut regardless.
     const open = row.dbl_adv == null && (row.byes ?? 0) > 0;
+    // Qualifying can be from a different season than the main draw, so it keeps its own year.
+    if (row.draw_type === 'qualifying') ref.qualFromYear = row.from_year;
     if (open) {
       if (row.draw_type === 'main') ref.mainOpen = true;
       else ref.qualOpen = true;
@@ -180,7 +185,7 @@ export async function loadReferenceCutoffs(year: number): Promise<Record<string,
 
 const getCachedCutRefs = unstable_cache(
   async (year: number) => loadReferenceCutoffs(year),
-  ['swings-cutrefs'],
+  ['swings-cutrefs-v2'],
   { revalidate: 300 }
 );
 
@@ -216,7 +221,7 @@ async function loadCutSeries(year: number): Promise<Record<string, CutSeriesByDr
     from relevant r
     join tournament_editions te on te.tournament_id = r.id
     join cutoff_snapshots cs on cs.tournament_edition_id = te.id
-    where cs.draw_type = 'main' or cs.event_type = 'singles'
+    where cs.draw_type = 'main' or cs.event_type = 'singles' or te.level = 'ATP 500'
     order by r.slug, te.year
     `,
     [year]
@@ -225,7 +230,7 @@ async function loadCutSeries(year: number): Promise<Record<string, CutSeriesByDr
   for (const row of result.rows) {
     if (row.cut == null) continue;
     const drawKey: keyof CutSeriesByDraw =
-      row.event_type === 'doubles' ? 'd' : row.draw_type === 'qualifying' ? 'q' : 'm';
+      row.event_type === 'doubles' ? (row.draw_type === 'qualifying' ? 'dq' : 'd') : row.draw_type === 'qualifying' ? 'q' : 'm';
     const entry = (series[row.slug] ??= {});
     (entry[drawKey] ??= []).push([row.year, row.cut]);
   }
@@ -236,7 +241,7 @@ async function loadCutSeries(year: number): Promise<Record<string, CutSeriesByDr
 // entry shape changed from a bare tuple array to per-draw keys.
 const getCachedCutSeries = unstable_cache(
   async (year: number) => loadCutSeries(year),
-  ['swings-cutseries-v2'],
+  ['swings-cutseries-v3'],
   { revalidate: 300 }
 );
 

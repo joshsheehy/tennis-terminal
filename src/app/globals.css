@@ -1058,6 +1058,7 @@ td {
   gap: 8px;
   margin: 12px 0;
 }
+.sched-cuts--four { grid-template-columns: repeat(2, 1fr); }
 .sched-cut {
   border: 1px solid var(--border-inner);
   border-radius: 10px;
