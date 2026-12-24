@@ -12,6 +12,8 @@ const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};
 export async function notifyUser(userId: string, title: string, body: string): Promise<void> {
   try {
     let delivered = 0;
+    // One line per notice, so "I never got it" can be answered. User ids only: no names, emails or tokens.
+    const log = (what: string) => console.log(`[partners] notice user=${userId} ${what}`);
     const devices = apnsConfigured() ? await listUserDevices(userId) : [];
     if (devices.length) {
       const client = new ApnsClient();
@@ -20,8 +22,12 @@ export async function notifyUser(userId: string, title: string, body: string): P
           const outcome = await client.send(device.token, { title, body, url: '/partners' }, device.env);
           if (outcome.ok) {
             delivered += 1;
+            log(`push accepted env=${outcome.env}`);
             if (outcome.env !== device.env) await rememberDeviceEnv(device.token, outcome.env);
-          } else if (outcome.gone) await deleteDeviceToken(device.token);
+          } else {
+            log(`push failed status=${outcome.status} reason=${outcome.reason}`);
+            if (outcome.gone) await deleteDeviceToken(device.token);
+          }
         }
       } finally {
         client.close();
@@ -29,14 +35,15 @@ export async function notifyUser(userId: string, title: string, body: string): P
     }
     if (delivered) return;
     const email = (await pool.query<{ email: string }>('select email from users where id = $1', [userId])).rows[0]?.email;
-    if (!email) return;
+    if (!email) return log('no push and no email address');
     const link = `${SITE_URL}/partners`;
-    await sendEmail({
+    const sent = await sendEmail({
       to: email,
       subject: title,
       text: `${body}\n\n${link}`,
       html: `<p>${escape(body)}</p><p><a href="${link}">Open Find partner</a></p>`,
     });
+    log(sent.ok ? 'email accepted' : `email failed: ${String(sent.error).replace(/[^\s<>]+@[^\s<>]+/g, '[address]')}`);
   } catch (error) {
     console.error('[partners] notify failed', error);
   }
