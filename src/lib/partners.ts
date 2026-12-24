@@ -10,6 +10,8 @@ import { getPlayerIndex } from './player-store';
 import { bestRank, matchesKey, nameKey, type PlayerEntry } from './players';
 import { isAvailableSeason } from './seasons';
 import { hasTourEvent, openWeeks, playerCards, tagsFor, teamRank, type DoublesHistory, type ListedPlayer, type PlayerCard, type Side, type Tag, type Week } from './partners-core';
+import { trendCut } from './trend-cut';
+import type { CutoffSnapshot } from './types';
 
 let ensured: Promise<void> | null = null;
 
@@ -97,8 +99,8 @@ export async function currentWeeks(now = new Date()): Promise<Week[]> {
 async function doublesHistory(slugs: string[]): Promise<Map<string, DoublesHistory>> {
   const out = new Map<string, DoublesHistory>();
   if (!slugs.length) return out;
-  const r = await pool.query<{ slug: string; year: number; cut: number }>(
-    `select t.slug, te.year, coalesce(cs.challenger_doubles_advanced_cut_rank, cs.last_direct_acceptance_rank) as cut
+  const r = await pool.query<{ slug: string; year: number } & CutoffSnapshot>(
+    `select t.slug, te.year, cs.*
        from cutoff_snapshots cs
        join tournament_editions te on te.id = cs.tournament_edition_id
        join tournaments t on t.id = te.tournament_id
@@ -106,9 +108,11 @@ async function doublesHistory(slugs: string[]): Promise<Map<string, DoublesHisto
     [slugs]
   );
   for (const row of r.rows) {
-    if (row.cut == null) continue;
+    // The same number the tournament page charts for that year, so the two never disagree.
+    const cut = trendCut(row, 'doubles');
+    if (cut == null) continue;
     const seasons = out.get(row.slug) ?? {};
-    seasons[row.year] = { doubles: row.cut };
+    seasons[row.year] = { doubles: cut };
     out.set(row.slug, seasons);
   }
   return out;

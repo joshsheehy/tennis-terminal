@@ -64,10 +64,14 @@ const posts: ListedPlayer[] = [
 
 describe('tagsFor', () => {
   it('counts real seasons the team would have got in', () => {
-    expect(tagsFor(events, history, 197 + 188, 2027)).toEqual([
-      { id: 'e1', name: 'Bengaluru', made: 4, of: 5 },
-      { id: 'e2', name: 'Nouméa', made: null, of: null },
-    ]);
+    const [bengaluru, noumea] = tagsFor(events, history, 197 + 188, 2027);
+    expect(bengaluru).toMatchObject({ id: 'e1', name: 'Bengaluru', made: 4, of: 5 });
+    expect(noumea).toMatchObject({ id: 'e2', name: 'Nouméa', made: null, of: null });
+    // The popup lists the same seasons the count is made from, newest first.
+    expect(bengaluru.seasons).toHaveLength(5);
+    expect(bengaluru.seasons!.filter((y) => y.gotIn)).toHaveLength(4);
+    expect(bengaluru.seasons!.every((y) => y.gotIn === 197 + 188 <= y.cut)).toBe(true);
+    expect([...bengaluru.seasons!].sort((a, b) => b.year - a.year)).toEqual(bengaluru.seasons);
   });
 });
 
