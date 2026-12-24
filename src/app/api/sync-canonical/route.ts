@@ -5,6 +5,7 @@ import { pool } from '@/lib/db';
 import { ALL_EDITIONS } from '@/lib/tournament-data';
 import { DISCONTINUED_TOURNAMENTS } from '@/lib/discontinued-tournaments';
 import { LEVEL_HISTORY } from '@/lib/level-history';
+import { FIRST_SEASONS } from '@/lib/first-season';
 import { CANCELLED_EDITIONS } from '@/lib/cancelled-editions';
 import { ATP_WEEK_SQL, EDITION_IN_ITS_SEASON_SQL } from '@/lib/atp-week';
 
@@ -215,6 +216,19 @@ export async function GET() {
     levelsRestored += res.rowCount ?? 0;
   }
 
+  // Hide seasons from before a tournament existed (see src/lib/first-season.ts).
+  let beforeFirstSeasonHidden = 0;
+  for (const rule of FIRST_SEASONS) {
+    const res = await pool.query(
+      `update tournament_editions te
+       set status = 'not_held', updated_at = now()
+       from tournaments t
+       where te.tournament_id = t.id and t.slug = $1 and te.year < $2 and te.status = 'held'`,
+      [rule.slug, rule.year]
+    );
+    beforeFirstSeasonHidden += res.rowCount ?? 0;
+  }
+
   // Bust the schedule cache so the home page reflects this sync immediately
   // instead of waiting up to 5 minutes for the unstable_cache revalidate
   // window to expire. Tag matches the one set on getCachedSchedule() in
@@ -237,6 +251,7 @@ export async function GET() {
     discontinuedSweeps: discontinuedResults,
     cancelledSweeps: cancelledResults,
     levelsRestored,
+    beforeFirstSeasonHidden,
     cacheRevalidated: true,
     failed,
   });
