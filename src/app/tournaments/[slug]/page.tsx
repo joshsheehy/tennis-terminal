@@ -525,6 +525,8 @@ export default async function TournamentDetailPage({
   // bar tooltips.
   const trendPoints = (event: 'singles' | 'doubles', draw: 'main' | 'qualifying'): CutTrendPoint[] =>
     rows
+      // A season shown as "not held" has no cut to plot.
+      .filter((row) => row.edition.status !== 'not_held')
       // Only 500s hold doubles qualifying; a year at another level has none to plot.
       .filter((row) => event !== 'doubles' || draw !== 'qualifying' || row.edition.level === 'ATP 500')
       .map((row): CutTrendPoint | null => {
