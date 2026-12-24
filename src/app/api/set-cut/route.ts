@@ -260,6 +260,13 @@ export async function GET(request: NextRequest) {
                source_type = 'manual_playerzone_v1',
                parser_version = 'manual',
                source_notes = $5,
+               -- A new cut that is neither stored Challenger figure makes both stale.
+               challenger_doubles_advanced_cut_rank = case
+                 when $4::int in (challenger_doubles_advanced_cut_rank, challenger_doubles_onsite_cut_rank)
+                 then challenger_doubles_advanced_cut_rank end,
+               challenger_doubles_onsite_cut_rank = case
+                 when $4::int in (challenger_doubles_advanced_cut_rank, challenger_doubles_onsite_cut_rank)
+                 then challenger_doubles_onsite_cut_rank end,
                updated_at = now()
            where tournament_edition_id = $1 and event_type = $2 and draw_type = $3`,
           [editionId, cut.event_type, cut.draw_type, cut.rank, sourceNotes]
