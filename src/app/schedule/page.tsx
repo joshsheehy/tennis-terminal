@@ -242,6 +242,9 @@ export default async function SchedulePage({
           const sm = singlesNum(smCut);
           const sq = singlesNum(sqCut);
           const dd = doublesNum(ddCut, ch);
+          // ATP 500s also hold doubles qualifying.
+          const five = e.level === 'ATP 500';
+          const dqCut = five ? findCut(stop.refCutoffs, 'doubles', 'qualifying') : null;
           // The Friday between this stop and the one before it — always the
           // Friday immediately ahead of THIS stop's start, so a gap of any
           // length still lands on the travel day that actually gets you here
@@ -284,10 +287,11 @@ export default async function SchedulePage({
                   {e.city}{e.country ? `, ${e.country}` : ''} · {e.level} · {e.surface}
                 </p>
 
-                <div className="sched-cuts">
+                <div className={five ? 'sched-cuts sched-cuts--four' : 'sched-cuts'}>
                   <CutChip label="Singles MD" value={sm} open={isOpenDraw(smCut)} />
                   <CutChip label="Singles Q" value={sq} open={isOpenDraw(sqCut)} />
                   <CutChip label="Doubles" value={dd} open={isOpenDraw(ddCut)} />
+                  {five && <CutChip label="Doubles Q" value={doublesNum(dqCut, false)} open={isOpenDraw(dqCut)} />}
                 </div>
                 <StopConditions conditions={conditions[e.edition_id]} />
 
@@ -303,7 +307,7 @@ export default async function SchedulePage({
       </div>
 
       <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 16, lineHeight: 1.5 }}>
-        MD = singles main draw · Q = singles qualifying · Doubles = advance entry. Cut numbers are
+        MD = singles main draw · Q = singles qualifying · Doubles = advance entry · Doubles Q = doubles qualifying (ATP 500s). Cut numbers are
         the last direct acceptance (or post-withdrawal cut where known) from the most recent
         edition on record.
       </p>

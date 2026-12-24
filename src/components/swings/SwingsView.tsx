@@ -1636,7 +1636,9 @@ function BuilderPanel({
                           style={{ color: dMeta.color, borderColor: dMeta.color }}
                           title={
                             ref?.doubles.fromYear
-                              ? `Doubles ${ref.doubles.fromYear} cut — MD ${ref.doubles.mainCut ?? (ref.doubles.mainOpen ? 'open' : '–')}`
+                              ? `Doubles ${ref.doubles.fromYear} cut — MD ${ref.doubles.mainCut ?? (ref.doubles.mainOpen ? 'open' : '–')}${
+                                  ref.doubles.qualFromYear ? `, Q ${ref.doubles.qualCut ?? (ref.doubles.qualOpen ? 'open' : '–')} (${ref.doubles.qualFromYear})` : ''
+                                }`
                               : 'No doubles cut on record'
                           }
                         >
@@ -1855,6 +1857,7 @@ const INFO_DRAWS: Array<{ key: keyof CutSeriesByDraw; tab: string; label: string
   { key: 'm', tab: 'Singles', label: 'Singles main-draw' },
   { key: 'q', tab: 'Singles Q', label: 'Singles qualifying' },
   { key: 'd', tab: 'Doubles', label: 'Doubles main-draw' },
+  { key: 'dq', tab: 'Doubles Q', label: 'Doubles qualifying' },
 ];
 
 function TournamentInfoCard({
@@ -1885,8 +1888,8 @@ function TournamentInfoCard({
     event.level === 'Grand Slam Qualifying'
       ? INFO_DRAWS.filter((d) => d.key === 'q')
       : event.level === 'Grand Slam'
-        ? INFO_DRAWS.filter((d) => d.key !== 'q')
-        : INFO_DRAWS;
+        ? INFO_DRAWS.filter((d) => d.key !== 'q' && d.key !== 'dq')
+        : INFO_DRAWS.filter((d) => d.key !== 'dq' || event.level === 'ATP 500');
   const [drawKey, setDrawKey] = useState<keyof CutSeriesByDraw>(drawChoices[0].key);
   const draw = drawChoices.find((d) => d.key === drawKey) ?? drawChoices[0];
   const points = series?.[draw.key] ?? [];
@@ -1901,6 +1904,10 @@ function TournamentInfoCard({
     refText = `${singlesRef.fromYear} cut — Q #${singlesRef.qualCut}`;
   } else if (draw.key === 'd' && doublesRef?.fromYear != null && (doublesRef.mainAlt ?? doublesRef.mainCut) != null) {
     refText = `${doublesRef.fromYear} cut — MD #${doublesRef.mainAlt ?? doublesRef.mainCut}`;
+  } else if (draw.key === 'dq' && doublesRef?.qualFromYear != null && doublesRef.qualCut != null) {
+    refText = `${doublesRef.qualFromYear} cut — Q #${doublesRef.qualCut}`;
+  } else if (draw.key === 'dq' && doublesRef?.qualFromYear != null && doublesRef.qualOpen) {
+    refText = `${doublesRef.qualFromYear} — draw not full, any ranking got in`;
   } else if (draw.key === 'm' && singlesRef?.fromYear != null && singlesRef.mainOpen) {
     refText = `${singlesRef.fromYear} — draw not full, any ranking got in`;
   } else if (draw.key === 'q' && singlesRef?.fromYear != null && singlesRef.qualOpen) {

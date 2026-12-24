@@ -18,7 +18,7 @@ export type CutTrendPoint = {
 };
 
 export type CutTrendSeries = {
-  key: 'singles_main' | 'singles_qualifying' | 'doubles_main';
+  key: 'singles_main' | 'singles_qualifying' | 'doubles_main' | 'doubles_qualifying';
   label: string;
   points: CutTrendPoint[];
 };
@@ -27,6 +27,7 @@ const DRAW_PHRASE: Record<CutTrendSeries['key'], string> = {
   singles_main: 'singles main draw',
   singles_qualifying: 'singles qualifying draw',
   doubles_main: 'doubles main draw',
+  doubles_qualifying: 'doubles qualifying draw',
 };
 
 const PAD_X = 18;

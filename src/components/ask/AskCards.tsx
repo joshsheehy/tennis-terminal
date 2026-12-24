@@ -231,8 +231,11 @@ function EventRow({ e, byDeadline, compact, filter }: { e: EntryRow; byDeadline:
   const dl = e.next_deadline;
   const urgent = dl ? dl.days_left <= 2 : false;
   // ATP 500s hold a doubles qualifying draw: show it beside the main draw, two tiles to a row
-  const dblQual = !played && Boolean(e.doubles?.main_or_qualifying_record);
-  const count = played ? (e.singles ? 2 : 1) : (e.singles ? 2 : 0) + (e.doubles ? (dblQual ? 2 : 1) : 0);
+  // also when the event counts as played on singles alone: without a doubles result, both records still show
+  const dblQual = !fd && Boolean(e.doubles?.main_or_qualifying_record);
+  const count = played
+    ? (e.singles ? 1 : 0) + (e.doubles ? (dblQual ? 2 : 1) : 0)
+    : (e.singles ? 2 : 0) + (e.doubles ? (dblQual ? 2 : 1) : 0);
   const cols = count === 4 ? 2 : count;
   return (
     <li className={styles.event}>
@@ -268,7 +271,8 @@ function EventRow({ e, byDeadline, compact, filter }: { e: EntryRow; byDeadline:
           {played ? (
             <>
               {e.singles && fs ? <FactStat label="Singles" f={fs} /> : e.singles ? <Stat label="Singles" rec={e.singles.main_or_qualifying_record} /> : null}
-              {e.doubles && fd ? <FactStat label="Doubles" f={fd} /> : e.doubles ? <Stat label="Doubles" rec={e.doubles.entry_record} /> : null}
+              {e.doubles && fd ? <FactStat label="Doubles" f={fd} /> : e.doubles ? <Stat label={dblQual ? 'Dbls main' : 'Doubles'} rec={e.doubles.entry_record} /> : null}
+              {e.doubles && dblQual ? <Stat label="Dbls quali" rec={e.doubles.main_or_qualifying_record} /> : null}
             </>
           ) : (
             <>
