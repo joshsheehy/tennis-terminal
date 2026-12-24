@@ -96,3 +96,19 @@ describe('playerCards', () => {
     expect(cards[0].tags[0]).toMatchObject({ name: 'Bengaluru', made: 5, of: 5 });
   });
 });
+
+describe('ATP 500 doubles qualifying', () => {
+  const acapulco: WeekEvent = { id: 'a', slug: 'acapulco', name: 'Acapulco', level: 'ATP 500', country: 'Mexico', closesAt: '2027-02-08T17:00:00.000Z', entry: 'deadline' };
+  const past = new Map([['acapulco', { 2026: { doubles: 98, qualifying: 513 }, 2025: { doubles: 110, qualifying: 115, qualifyingAlts: 2087 } }]]);
+
+  it('keeps both draws, and never counts a late alternate as the cut', () => {
+    const [tag] = tagsFor([acapulco], past, 435, 2027);
+    expect([tag.made, tag.of]).toEqual([0, 2]);
+    expect([tag.qualifying!.made, tag.qualifying!.of]).toEqual([1, 2]);
+    expect(tag.qualifying!.seasons[1]).toEqual({ year: 2025, cut: 115, gotIn: false, alts: 2087 });
+  });
+
+  it('shows no qualifying for other levels', () => {
+    expect(tagsFor([{ ...acapulco, level: 'ATP 250' }], past, 435, 2027)[0].qualifying).toBeUndefined();
+  });
+});

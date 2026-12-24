@@ -14,7 +14,8 @@ export type WeekEvent = { id: string; slug: string; name: string; level: string;
 export type Week = { week: string; events: WeekEvent[] };
 
 /** Cuts by season for one tournament: the combined number that got a doubles team in. */
-export type DoublesHistory = Record<number, { doubles?: number }>;
+/** `qualifying` is the doubles qualifying draw, which only ATP 500s hold. `...Alts`: how far alternates reached. */
+export type DoublesHistory = Record<number, { doubles?: number; doublesAlts?: number; qualifying?: number; qualifyingAlts?: number }>;
 
 // Every event two players can enter together. Slam qualifying has no doubles; Finals and team events are not open
 // to entry.
@@ -57,16 +58,24 @@ export function openWeeks(rows: ScheduleRow[], now: Date): Week[] {
 /** ATP, Slam and Challenger weeks come before an ITF-only week when choosing what to show first. */
 export const hasTourEvent = (week: Week) => week.events.some((e) => e.entry !== 'onsite');
 
-export type Season = { year: number; cut: number; gotIn: boolean };
-export type Tag = { id: string; name: string; made: number | null; of: number | null; /** Newest first; behind `made` of `of`. */ seasons?: Season[] };
+export type Season = { year: number; cut: number; gotIn: boolean; /** A later alternate got in down to here; not counted. */ alts?: number };
+export type Record_ = { made: number; of: number; seasons: Season[] };
+export type Tag = { id: string; name: string; made: number | null; of: number | null; /** Newest first; behind `made` of `of`. */ seasons?: Season[]; /** ATP 500 doubles qualifying. */ qualifying?: Record_ };
 
 /** "Got in N of the last M seasons on record" for a team, one tag per tournament, best first. Real cuts only. */
 export function tagsFor(events: WeekEvent[], history: Map<string, DoublesHistory>, team: number | null, year: number): Tag[] {
   return events
     .map((e) => {
-      const record = track(history.get(e.slug) ?? {}, (s) => s.doubles, team, year);
-      const seasons = record?.seasons.map((s) => ({ year: s.year, cut: s.cut, gotIn: s.got_in }));
-      return { id: e.id, name: e.name, made: record?.made ?? null, of: record?.of ?? null, seasons };
+      const past = history.get(e.slug) ?? {};
+      const read = (cut: 'doubles' | 'qualifying', alts: 'doublesAlts' | 'qualifyingAlts'): Record_ | undefined => {
+        const found = track(past, (s) => (s as DoublesHistory[number])[cut], team, year);
+        return found
+          ? { made: found.made, of: found.of, seasons: found.seasons.map((y) => ({ year: y.year, cut: y.cut, gotIn: y.got_in, alts: past[y.year][alts] })) }
+          : undefined;
+      };
+      const main = read('doubles', 'doublesAlts');
+      const qualifying = /^atp 500/i.test(e.level.trim()) ? read('qualifying', 'qualifyingAlts') : undefined;
+      return { id: e.id, name: e.name, made: main?.made ?? null, of: main?.of ?? null, seasons: main?.seasons, qualifying };
     })
     .sort((a, b) => share(b) - share(a) || a.name.localeCompare(b.name));
 }

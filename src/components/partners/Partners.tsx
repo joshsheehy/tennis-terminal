@@ -4,7 +4,7 @@ import { useKeyboardInset } from '@/lib/use-keyboard-inset';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Board } from '@/lib/partners';
-import type { PlayerCard, Side, Tag } from '@/lib/partners-core';
+import type { PlayerCard, Season, Side, Tag } from '@/lib/partners-core';
 import type { PlayerEntry } from '@/lib/players';
 import { rankSummary } from '@/components/swings/PlayerProfile';
 import NotifyPrompt from './NotifyPrompt';
@@ -43,7 +43,13 @@ function closingLine(events: Board['events']): string {
 }
 const sideLabel = (side: Side) => (side === 'deuce' ? 'Deuce side' : side === 'ad' ? 'Ad side' : 'Either side');
 const rankLabel = (rank: number | null) => (rank == null ? 'Unranked' : `Best rank ${rank}`);
-const record = (t: Tag) => `${t.name}: in ${t.made} of last ${t.of} years together`;
+const record = (t: Tag) =>
+  `${t.name}: ${t.qualifying ? 'main draw ' : ''}in ${t.made} of last ${t.of} years together${t.qualifying ? `, qualifying ${t.qualifying.made} of ${t.qualifying.of}` : ''}`;
+const share = (r: { made: number | null; of: number | null } | undefined) => (r?.of ? (r.made as number) / r.of : -1);
+const tagText = (t: Tag) =>
+  !t.of && !t.qualifying ? t.name
+  : !t.qualifying ? `${t.name} · in ${t.made} of ${t.of} years`
+  : `${t.name} · ${t.of ? `main ${t.made} of ${t.of} · ` : ''}qualies ${t.qualifying.made} of ${t.qualifying.of}`;
 
 type Sheet =
   | { kind: 'player'; userId: string }
@@ -327,8 +333,8 @@ export default function Partners() {
                 </div>
                 <div className={s.tags}>
                   {p.tags.map((t) => (
-                    <span key={t.id} className={`${s.tag} ${t.of ? ((t.made as number) / t.of >= 0.75 ? s.tagGood : s.tagWeak) : ''}`}>
-                      {t.name}{t.of ? ` · in ${t.made} of ${t.of} years` : ''}
+                    <span key={t.id} className={`${s.tag} ${t.of || t.qualifying ? (Math.max(share(t), share(t.qualifying)) >= 0.75 ? s.tagGood : s.tagWeak) : ''}`}>
+                      {tagText(t)}
                     </span>
                   ))}
                 </div>
@@ -415,6 +421,17 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
+/** One year's cut in a two-draw table, marked in or out for this team. */
+function Cut({ season, team }: { season: Season | undefined; team: number }) {
+  if (!season) return <span className={s.muted}>No record</span>;
+  return (
+    <>
+      <span className={season.gotIn ? s.in : s.out}>{season.gotIn ? '✓' : '✕'} #{season.cut}</span>
+      <small className={s.alts}>{season.gotIn ? 'in' : `out by ${team - season.cut}`}{season.alts ? ` · alternates to #${season.alts}` : ''}</small>
+    </>
+  );
+}
+
 /** One player up close: the team number, and every past doubles cut it is measured against. Real cuts only. */
 function PlayerSheet({ board, userId, busy, act, onClose }: {
   board: Board;
@@ -459,7 +476,28 @@ function PlayerSheet({ board, userId, busy, act, onClose }: {
           <section key={t.id} className={s.cuts}>
             <h3 className={s.cutsName}>{t.name}</h3>
             {event && <p className={s.muted}>{event.level} · {closes(event)}</p>}
-            {t.seasons?.length ? (
+            {t.qualifying ? (
+              <>
+                <p className={s.verdict}>
+                  {t.of ? `Main draw: in ${t.made} of the last ${t.of} years. ` : ''}Qualifying: in {t.qualifying.made} of {t.qualifying.of}.
+                </p>
+                <table className={s.table}>
+                  <thead>
+                    <tr><th scope="col">Year</th><th scope="col">Main draw</th><th scope="col">Qualifying</th></tr>
+                  </thead>
+                  <tbody>
+                    {[...new Set([...(t.seasons ?? []), ...t.qualifying.seasons].map((y) => y.year))].sort((a, b) => b - a).map((year) => (
+                      <tr key={year}>
+                        <th scope="row">{year}</th>
+                        <td><Cut season={t.seasons?.find((y) => y.year === year)} team={team as number} /></td>
+                        <td><Cut season={t.qualifying!.seasons.find((y) => y.year === year)} team={team as number} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className={s.muted}>The number is the last team that got in. Your team is #{team}.</p>
+              </>
+            ) : t.seasons?.length ? (
               <>
                 <p className={s.verdict}>You two would have got in {t.made} of the last {t.of} years.</p>
                 <table className={s.table}>
@@ -470,7 +508,7 @@ function PlayerSheet({ board, userId, busy, act, onClose }: {
                     {t.seasons.map((y) => (
                       <tr key={y.year}>
                         <th scope="row">{y.year}</th>
-                        <td>#{y.cut}</td>
+                        <td>#{y.cut}{y.alts && <small className={s.alts}>alternates to #{y.alts}</small>}</td>
                         <td className={y.gotIn ? s.in : s.out}>{y.gotIn ? '✓ In' : `✕ Out by ${(team as number) - y.cut}`}</td>
                       </tr>
                     ))}
