@@ -27,5 +27,6 @@ export function backLinkFor(
   if (path === '/schedule') return { href: from, label: '← Back to your schedule' };
   if (path === '/cuts') return { href: from, label: `← Back to ${year} schedule` };
   if (path === '/account') return { href: from, label: '← Back to Saved' };
+  if (path === '/partners') return { href: from, label: '← Back to Find partner' };
   return { href: from, label: '← Back' };
 }

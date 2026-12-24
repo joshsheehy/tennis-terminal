@@ -115,6 +115,13 @@ export async function enablePush(): Promise<EnableResult> {
   return { ok: true, prefs: standalonePrefs(result) };
 }
 
+// Whether this phone will actually show a push: it has a token and iOS still allows it. Never prompts.
+export async function pushIsOn(): Promise<boolean> {
+  if (!storedPushToken()) return false;
+  const { Push } = await plugin();
+  return (await Push.checkPermissions()).receive === 'granted';
+}
+
 // Turn push off for this phone (also on account deletion).
 export async function disablePush(): Promise<void> {
   const token = storedPushToken();

@@ -7,6 +7,7 @@ import type { Board } from '@/lib/partners';
 import type { PlayerCard, Side, Tag } from '@/lib/partners-core';
 import type { PlayerEntry } from '@/lib/players';
 import { rankSummary } from '@/components/swings/PlayerProfile';
+import NotifyPrompt from './NotifyPrompt';
 import s from './Partners.module.css';
 
 const LOGIN = '/login?next=/partners';
@@ -45,6 +46,7 @@ const rankLabel = (rank: number | null) => (rank == null ? 'Unranked' : `Best ra
 const record = (t: Tag) => `${t.name}: in ${t.made} of last ${t.of} years together`;
 
 type Sheet =
+  | { kind: 'player'; userId: string }
   | { kind: 'post' }
   | { kind: 'claim' }
   | { kind: 'menu'; userId: string; name: string }
@@ -198,6 +200,8 @@ export default function Partners() {
       {error && <p className={s.error} role="alert">{error}</p>}
       {notice && <p className={s.notice} role="status">{notice}</p>}
 
+      {board.me && <NotifyPrompt />}
+
       {!board.me && (
         <button type="button" className={s.find} onClick={join}>
           + Find yourself to see who gets you in
@@ -241,7 +245,9 @@ export default function Partners() {
             <div key={r.id} className={s.request}>
               <div className={s.row}>
                 <div className={s.grow}>
-                  <strong>{r.name} wants to play</strong>
+                  <button type="button" className={s.who} onClick={() => setSheet({ kind: 'player', userId: r.userId })}>
+                    <strong>{r.name} wants to play</strong> <span aria-hidden="true">›</span>
+                  </button>
                   <p className={s.muted}>
                     {r.team != null && <strong className={s.team}>Team #{r.team} · </strong>}
                     {rankLabel(r.rank)}
@@ -274,6 +280,9 @@ export default function Partners() {
             <p key={t.id} className={s.muted}>{record(t)}</p>
           ))}
           {open && <p className={s.muted}>Enter by: {closingLine(board.events.filter((e) => board.pair!.eventIds.includes(e.id)))}</p>}
+          <button type="button" className={s.textButton} onClick={() => setSheet({ kind: 'player', userId: board.pair!.userId })}>
+            See past cuts
+          </button>
           <p className={s.muted}>Only the two of you can see this.</p>
           <div className={s.row}>
             <button type="button" className={`${s.textButton} ${s.danger}`} disabled={busy} onClick={() => void act({ action: 'unpair', week: board.week })}>
@@ -290,14 +299,20 @@ export default function Partners() {
         <>
           <div>
             <h2 className={s.listTitle}>{board.players.length} looking for {label}</h2>
-            <p className={s.muted}>{board.me ? 'Tags: past years you would have got in together.' : 'Names show once you find yourself.'}</p>
+            <p className={s.muted}>{board.me ? 'Tap a name to see if you would get in together.' : 'Names show once you find yourself.'}</p>
           </div>
           <ul className={s.list}>
             {board.players.map((p, i) => (
               <li key={p.id ?? i} className={s.card}>
                 <div className={s.row}>
                   <div className={s.grow}>
-                    <strong className={s.name}>{p.name ?? rankLabel(p.rank)}</strong>
+                    {p.id ? (
+                      <button type="button" className={s.who} onClick={() => setSheet({ kind: 'player', userId: p.id! })}>
+                        <strong className={s.name}>{p.name}</strong> <span aria-hidden="true">›</span>
+                      </button>
+                    ) : (
+                      <strong className={s.name}>{p.name ?? rankLabel(p.rank)}</strong>
+                    )}
                     <p className={s.muted}>
                       {p.team != null && <strong className={s.team}>Team #{p.team} · </strong>}
                       {p.name ? `${p.team != null && p.rank != null ? `#${p.rank}` : rankLabel(p.rank)} · ` : ''}{sideLabel(p.side)}
@@ -313,7 +328,7 @@ export default function Partners() {
                 <div className={s.tags}>
                   {p.tags.map((t) => (
                     <span key={t.id} className={`${s.tag} ${t.of ? ((t.made as number) / t.of >= 0.75 ? s.tagGood : s.tagWeak) : ''}`}>
-                      {t.name}{t.of ? ` · ${t.made} of ${t.of}` : ''}
+                      {t.name}{t.of ? ` · in ${t.made} of ${t.of} years` : ''}
                     </span>
                   ))}
                 </div>
@@ -332,6 +347,9 @@ export default function Partners() {
 
       {board.admin && <Admin players={board.admin} busy={busy} onRemove={(userId, name) => setSheet({ kind: 'remove', userId, name })} />}
 
+      {sheet?.kind === 'player' && (
+        <PlayerSheet board={board} userId={sheet.userId} busy={busy} act={act} onClose={() => setSheet(null)} />
+      )}
       {sheet?.kind === 'post' && (
         <PostSheet board={board} busy={busy} onClose={() => setSheet(null)} onPost={async (eventIds, side) => {
           if (!(await act({ action: 'post', week: board.week, eventIds, side }))) setSheet(null);
@@ -394,6 +412,99 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
         {children}
       </div>
     </div>
+  );
+}
+
+/** One player up close: the team number, and every past doubles cut it is measured against. Real cuts only. */
+function PlayerSheet({ board, userId, busy, act, onClose }: {
+  board: Board;
+  userId: string;
+  busy: boolean;
+  act: (body: Record<string, unknown>) => Promise<{ error: string; code?: string } | null>;
+  onClose: () => void;
+}) {
+  const [problem, setProblem] = useState<string | null>(null);
+  // Read from the board each time, so asking or cancelling shows here at once.
+  const request = board.requests.find((r) => r.userId === userId);
+  const card = board.players.find((p) => p.id === userId);
+  const pair = board.pair?.userId === userId ? board.pair : null;
+  const who = request ?? pair ?? card;
+  if (!who?.name) return null; // they took the post down while this was open
+  const send = async (body: Record<string, unknown>, done?: boolean) => {
+    const failed = await act(body);
+    setProblem(failed?.error ?? null);
+    if (!failed && done) onClose();
+  };
+  const theirRank = who.rank;
+  const myRank = board.me?.rank ?? null;
+  const team = who.team ?? null;
+  const asked = card?.status === 'asked';
+
+  return (
+    <Modal title={who.name} onClose={onClose}>
+      <p className={s.muted}>{rankLabel(theirRank)}{card && ` · ${sideLabel(card.side)}`}</p>
+      <div className={s.teamBox}>
+        {team == null ? (
+          <p className={s.muted}>No team ranking: {myRank == null ? 'you have' : 'they have'} no ranking yet, so past cuts can&apos;t be compared.</p>
+        ) : (
+          <>
+            <strong className={s.teamBig}>Team #{team}</strong>
+            <p className={s.muted}>Your #{myRank} + their #{theirRank}. Lower is better.</p>
+          </>
+        )}
+      </div>
+      {who.tags.map((t) => {
+        const event = board.events.find((e) => e.id === t.id);
+        return (
+          <section key={t.id} className={s.cuts}>
+            <h3 className={s.cutsName}>{t.name}</h3>
+            {event && <p className={s.muted}>{event.level} · {closes(event)}</p>}
+            {t.seasons?.length ? (
+              <>
+                <p className={s.verdict}>You two would have got in {t.made} of the last {t.of} years.</p>
+                <table className={s.table}>
+                  <thead>
+                    <tr><th scope="col">Year</th><th scope="col">Last team in</th><th scope="col">Team #{team}</th></tr>
+                  </thead>
+                  <tbody>
+                    {t.seasons.map((y) => (
+                      <tr key={y.year}>
+                        <th scope="row">{y.year}</th>
+                        <td>#{y.cut}</td>
+                        <td className={y.gotIn ? s.in : s.out}>{y.gotIn ? '✓ In' : `✕ Out by ${(team as number) - y.cut}`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            ) : (
+              team != null && <p className={s.muted}>No past doubles cut on record here.</p>
+            )}
+            {event && <Link className={s.pageLink} href={`/tournaments/${event.slug}?year=${board.week!.slice(0, 4)}&from=%2Fpartners`}>Full tournament page ›</Link>}
+          </section>
+        );
+      })}
+      <p className={s.muted}>These are past years, not a prediction.</p>
+      {problem && <p className={s.error} role="alert">{problem}</p>}
+      {request ? (
+        <div className={s.pairButtons}>
+          <button type="button" className={s.primary} disabled={busy} onClick={() => void send({ action: 'accept', requestId: request.id }, true)}>Accept</button>
+          <button type="button" className={s.secondary} disabled={busy} onClick={() => void send({ action: 'decline', requestId: request.id }, true)}>No thanks</button>
+        </div>
+      ) : card && !pair ? (
+        <>
+          <button type="button" className={asked ? s.secondary : s.primary} disabled={busy}
+            onClick={() => void send({ action: asked ? 'cancelAsk' : 'ask', week: board.week, userId })}>
+            {asked ? 'Cancel request' : 'Ask to play'}
+          </button>
+          <p className={`${s.muted} ${s.center}`}>
+            {asked
+              ? 'Asked. Waiting for their answer.'
+              : 'They are told you asked. If they say yes you are paired, and only you two see it.'}
+          </p>
+        </>
+      ) : null}
+    </Modal>
   );
 }
 

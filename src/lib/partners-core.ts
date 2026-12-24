@@ -57,14 +57,16 @@ export function openWeeks(rows: ScheduleRow[], now: Date): Week[] {
 /** ATP, Slam and Challenger weeks come before an ITF-only week when choosing what to show first. */
 export const hasTourEvent = (week: Week) => week.events.some((e) => e.entry !== 'onsite');
 
-export type Tag = { id: string; name: string; made: number | null; of: number | null };
+export type Season = { year: number; cut: number; gotIn: boolean };
+export type Tag = { id: string; name: string; made: number | null; of: number | null; /** Newest first; behind `made` of `of`. */ seasons?: Season[] };
 
 /** "Got in N of the last M seasons on record" for a team, one tag per tournament, best first. Real cuts only. */
 export function tagsFor(events: WeekEvent[], history: Map<string, DoublesHistory>, team: number | null, year: number): Tag[] {
   return events
     .map((e) => {
       const record = track(history.get(e.slug) ?? {}, (s) => s.doubles, team, year);
-      return { id: e.id, name: e.name, made: record?.made ?? null, of: record?.of ?? null };
+      const seasons = record?.seasons.map((s) => ({ year: s.year, cut: s.cut, gotIn: s.got_in }));
+      return { id: e.id, name: e.name, made: record?.made ?? null, of: record?.of ?? null, seasons };
     })
     .sort((a, b) => share(b) - share(a) || a.name.localeCompare(b.name));
 }
