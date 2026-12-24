@@ -1,3 +1,5 @@
+import { sheetIsMisfiled } from './sheet-season';
+
 type PdfParseResult = {
   text: string;
   numpages?: number;
@@ -879,6 +881,7 @@ export async function fetchAndParseOfficialPdfCutoff(
   pdfUrl: string,
   archiveFirst = false,
 ): Promise<ParsedOfficialPdfCutoff> {
+  if (sheetIsMisfiled(pdfUrl)) throw new Error(`That posting holds another event's draw: ${pdfUrl}`);
   const buffer = await fetchPdfBufferWithFallback(pdfUrl, archiveFirst);
   const pdfParse = getPdfParse();
 

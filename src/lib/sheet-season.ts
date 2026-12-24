@@ -14,3 +14,13 @@ export function sheetIsFromSeason(url: string, year: number): boolean {
   const posted = postingYear(url);
   return posted === null || posted === year;
 }
+
+// Sheets ProTennisLive filed under the wrong event. The header is the only tell, and the week is right
+// enough to pass the season check, so they are named here and never imported.
+const MISFILED_SHEETS = [
+  '/posting/2022/2795/mdd.pdf', // Nonthaburi 2's doubles file holds Nonthaburi 3's draw ("Bangkok Open III")
+];
+
+export function sheetIsMisfiled(url: string): boolean {
+  return MISFILED_SHEETS.some((path) => url.toLowerCase().includes(path));
+}

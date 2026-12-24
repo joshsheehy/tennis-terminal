@@ -7,7 +7,7 @@ import {
 } from '@/lib/cutoff-pdf-parser';
 import { ANOMALY_TAG, checkRankAnomaly } from '@/lib/cutoff-anomaly';
 import { ALL_EDITIONS } from '@/lib/tournament-data';
-import { sheetIsFromSeason } from '@/lib/sheet-season';
+import { sheetIsFromSeason, sheetIsMisfiled } from '@/lib/sheet-season';
 
 function getLevelForSlug(slug: string): string | null {
   let bestLevel: string | null = null;
@@ -207,6 +207,10 @@ async function storeParsedCut({
       { ok: false, error: `That sheet is from another season, not ${year}: ${url}` },
       { status: 409 }
     );
+  }
+
+  if (sheetIsMisfiled(url)) {
+    return NextResponse.json({ ok: false, error: `That posting holds another event's draw: ${url}` }, { status: 409 });
   }
 
   // Sanity-check the parsed LDA rank against the tournament's level. A blank
