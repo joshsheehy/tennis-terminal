@@ -10,7 +10,7 @@ import { getPlayerIndex } from './player-store';
 import { bestRank, matchesKey, nameKey, type PlayerEntry } from './players';
 import { isAvailableSeason } from './seasons';
 import { hasTourEvent, openWeeks, playerCards, tagsFor, teamRank, type DoublesHistory, type ListedPlayer, type PlayerCard, type Side, type Tag, type Week } from './partners-core';
-import { trendCut } from './trend-cut';
+import { afterAltsRank } from './trend-cut';
 import type { CutoffSnapshot } from './types';
 
 let ensured: Promise<void> | null = null;
@@ -104,15 +104,19 @@ async function doublesHistory(slugs: string[]): Promise<Map<string, DoublesHisto
        from cutoff_snapshots cs
        join tournament_editions te on te.id = cs.tournament_edition_id
        join tournaments t on t.id = te.tournament_id
-      where t.slug = any($1::text[]) and te.status = 'held' and cs.event_type = 'doubles' and cs.draw_type = 'main'`,
+      where t.slug = any($1::text[]) and te.status = 'held' and cs.event_type = 'doubles' and cs.draw_type in ('main', 'qualifying')`,
     [slugs]
   );
   for (const row of r.rows) {
-    // The same number the tournament page charts for that year, so the two never disagree.
-    const cut = trendCut(row, 'doubles');
+    // The number entry verdicts use everywhere (advance entry, else last alternate, else direct). Alternates who
+    // got in later are shown beside it, never counted.
+    const cut = row.challenger_doubles_advanced_cut_rank ?? row.last_alternate_rank ?? row.last_direct_acceptance_rank;
     if (cut == null) continue;
     const seasons = out.get(row.slug) ?? {};
-    seasons[row.year] = { doubles: cut };
+    const season = (seasons[row.year] ??= {});
+    const alts = row.challenger_doubles_advanced_cut_rank == null ? (afterAltsRank(row) ?? undefined) : undefined;
+    if (row.draw_type === 'qualifying') Object.assign(season, { qualifying: cut, qualifyingAlts: alts });
+    else Object.assign(season, { doubles: cut, doublesAlts: alts });
     out.set(row.slug, seasons);
   }
   return out;
