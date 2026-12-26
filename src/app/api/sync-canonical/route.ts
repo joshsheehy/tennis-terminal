@@ -2,6 +2,7 @@ import { AVAILABLE_SEASONS, CURRENT_SEASON } from '@/lib/seasons';
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { pool } from '@/lib/db';
+import { ensureLevelConfirmedColumn } from '@/lib/level-confirmed-column';
 import { ALL_EDITIONS } from '@/lib/tournament-data';
 import { DISCONTINUED_TOURNAMENTS } from '@/lib/discontinued-tournaments';
 import { LEVEL_HISTORY } from '@/lib/level-history';
@@ -18,6 +19,7 @@ export const dynamic = 'force-dynamic';
 // Safe to run any time — fully idempotent.
 
 export async function GET() {
+  await ensureLevelConfirmedColumn();
   const synced = [];
   const failed = [];
 
@@ -45,7 +47,7 @@ export async function GET() {
            week = excluded.week,
            start_date = excluded.start_date,
            end_date = excluded.end_date,
-           level = excluded.level,
+           level = case when tournament_editions.level_confirmed_on is not null then tournament_editions.level else excluded.level end,
            surface = excluded.surface,
            indoor = excluded.indoor,
            source = excluded.source,

@@ -12,6 +12,7 @@ import {
   discoverChallengerCalendars,
   discoverPlayerZoneCalendars,
   looksLikeChallengerRow,
+  newestCalendarFirst,
 } from '../src/lib/calendar-pdf-discovery.ts';
 const require = createRequire(import.meta.url);
 
@@ -468,28 +469,33 @@ async function parsePdf(url) {
   return analyze(lines);
 }
 
-// Newest PDF with this season's Challenger rows wins. It used to be whichever
-// URL happened to be parsed last, so an older file could overwrite a newer one.
+// Newest PDF with this season's Challenger rows wins, whichever host it is on.
+// Stopping at Player Zone whenever it had rows meant an atptour.com file
+// published later (22 December vs 11 December 2026) was never opened.
 const checked = [];
 let chosen = null;
+const candidates = [];
 for (const [stage, discover] of [['Player Zone', discoverPlayerZone], ['atptour.com', discoverAtptour]]) {
-  const urls = await discover();
-  console.log(`\n${stage}: ${urls.length} calendar PDF(s), newest first`);
+  const urls = await discover().catch((err) => {
+    console.log(`${stage} discovery failed: ${err.message}`);
+    return [];
+  });
+  console.log(`\n${stage}: ${urls.length} calendar PDF(s)`);
   urls.forEach((u) => console.log(`  ${u}`));
-  for (const url of urls) {
-    try {
-      const rows = await parsePdf(url);
-      checked.push({ url, rows: rows.length });
-      if (rows.length > 0) {
-        chosen = { url, rows };
-        break;
-      }
-    } catch (err) {
-      checked.push({ url, error: err.message });
-      console.log(`ERROR: ${err.message}`);
+  candidates.push(...urls);
+}
+for (const url of newestCalendarFirst(candidates)) {
+  try {
+    const rows = await parsePdf(url);
+    checked.push({ url, rows: rows.length });
+    if (rows.length > 0) {
+      chosen = { url, rows };
+      break;
     }
+  } catch (err) {
+    checked.push({ url, error: err.message });
+    console.log(`ERROR: ${err.message}`);
   }
-  if (chosen) break;
 }
 
 console.log(`\n=== ${year} RESULT ===`);
