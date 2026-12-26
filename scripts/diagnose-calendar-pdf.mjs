@@ -13,6 +13,7 @@ import {
   discoverPlayerZoneCalendars,
   looksLikeChallengerRow,
   newestCalendarFirst,
+  calendarPublishedOn,
 } from '../src/lib/calendar-pdf-discovery.ts';
 const require = createRequire(import.meta.url);
 
@@ -68,7 +69,9 @@ async function discoverPlayerZone() {
   return discoverPlayerZoneCalendars({ season: year, exists: probeUrlExists });
 }
 
-async function discoverAtptour() {
+// `since` is the Player Zone file already in hand: only something newer matters,
+// and the full 75-day walk costs thousands of probes (minutes) for nothing.
+async function discoverAtptour(since) {
   const urls = new Set();
   // atptour.com listing pages: they 403 datacenter IPs, but cost two requests
   // and would hand over the exact current link if the block ever lifts.
@@ -81,10 +84,17 @@ async function discoverAtptour() {
   }
   // 75 days back: each night only needs to catch what was published since the
   // last run; the margin covers a run of failed nights and slow re-uploads.
-  for (const u of await discoverChallengerCalendars({ season: year, exists: probeUrlExists, lookBackDays: 75 })) {
+  const lookBackDays = since ? daysBackTo(since) : 75;
+  for (const u of await discoverChallengerCalendars({ season: year, exists: probeUrlExists, lookBackDays })) {
     urls.add(u);
   }
   return Array.from(urls);
+}
+
+/** Days from the newest day discovery would probe back to `published`. */
+function daysBackTo(published) {
+  const newest = Math.min(Date.now(), Date.UTC(year, 11, 31));
+  return Math.max(0, Math.min(75, Math.ceil((newest - Date.parse(published)) / 86400000)));
 }
 
 function rebuildLinesFromPositionedItems(items) {
@@ -474,16 +484,17 @@ async function parsePdf(url) {
 // published later (22 December vs 11 December 2026) was never opened.
 const checked = [];
 let chosen = null;
-const candidates = [];
-for (const [stage, discover] of [['Player Zone', discoverPlayerZone], ['atptour.com', discoverAtptour]]) {
-  const urls = await discover().catch((err) => {
-    console.log(`${stage} discovery failed: ${err.message}`);
-    return [];
-  });
-  console.log(`\n${stage}: ${urls.length} calendar PDF(s)`);
-  urls.forEach((u) => console.log(`  ${u}`));
-  candidates.push(...urls);
-}
+const zone = await discoverPlayerZone().catch((err) => {
+  console.log(`Player Zone discovery failed: ${err.message}`);
+  return [];
+});
+const tour = await discoverAtptour(zone.map(calendarPublishedOn).filter(Boolean).sort().at(-1)).catch((err) => {
+  console.log(`atptour.com discovery failed: ${err.message}`);
+  return [];
+});
+const candidates = [...zone, ...tour];
+console.log(`\nPlayer Zone: ${zone.length} calendar PDF(s), atptour.com: ${tour.length}`);
+candidates.forEach((u) => console.log(`  ${u}`));
 for (const url of newestCalendarFirst(candidates)) {
   try {
     const rows = await parsePdf(url);
