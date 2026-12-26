@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { pool } from '@/lib/db';
+import { ensureLevelConfirmedColumn } from '@/lib/level-confirmed-column';
 import { ALL_EDITIONS, type TournamentEdition } from '@/lib/tournament-data';
 
 export const runtime = 'nodejs';
@@ -45,7 +46,7 @@ async function upsertTournamentAndEdition(item: TournamentEdition) {
       week = excluded.week,
       start_date = excluded.start_date,
       end_date = excluded.end_date,
-      level = excluded.level,
+      level = case when tournament_editions.level_confirmed_on is not null then tournament_editions.level else excluded.level end,
       surface = excluded.surface,
       indoor = excluded.indoor,
       source = excluded.source,
@@ -96,6 +97,7 @@ async function upsertTournamentAndEdition(item: TournamentEdition) {
 }
 
 export async function GET() {
+  await ensureLevelConfirmedColumn();
   const imported = [];
   const failed = [];
   const syncedYears = Array.from(new Set(ALL_EDITIONS.map((item) => item.edition.year)));
