@@ -137,6 +137,20 @@ requests against it) and as a GitHub repository secret (so `.github/workflows/re
 can hand it to Telegram's `setWebhook` call). After both are set, run that workflow once by hand from the
 Actions tab to register the webhook. Safe to re-run any time, e.g. after rotating the secret.
 
+## Challenger categories that change after the calendar is printed
+
+Pune 2027 went from two 50s to two 75s while every calendar PDF still said 50. So:
+
+- The nightly import takes the **newest-dated** PDF across Player Zone and atptour.com.
+- The daily cloud routine reads ATP's live calendar (`atptour.com/en/-/tournaments/calendar/challenger`,
+  WebFetch only: scripts get a 403, do not work around it) and posts what it saw to `agent-ops.yml`
+  `confirm-levels`. A confirmed level is stamped with that day (`level_confirmed_on`), and no PDF
+  published on or before it can change the level back.
+- The fetch returns only the first ~40k characters, about the next two months. Later months are
+  confirmed as they come closer.
+- `confirm-levels` only changes levels. Events it reports as `notOnSite` are added by hand through
+  `data/calendar-rows/` and `import-calendar-rows.yml`.
+
 ## The daily cloud routine (between the boss and you)
 
 A scheduled claude.ai routine, "TennisCuts daily PTL code sweep" (14:00 UTC), picks up what the boss
@@ -147,7 +161,7 @@ known yet. It has **no `ADMIN_SECRET`** and no repo write access; everything it 
 | Workflow | What it is for |
 |---|---|
 | `case-ledger-report.yml` | read the ledger |
-| `agent-ops.yml` | its two writes (below) plus a read-only `lookup` to confirm them |
+| `agent-ops.yml` | its writes (below) plus a read-only `lookup` to confirm them |
 | `notify-telegram.yml` | the message to Josh |
 
 It is deliberately NOT given `admin-get.yml`: that workflow is "GET-only", but many admin GETs write

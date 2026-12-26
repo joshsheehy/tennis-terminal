@@ -3,6 +3,8 @@ import { pool } from './db';
 import { getAtpEditionYearForStartDate, getAtpWeekForSeason } from './atp-week';
 import { ALL_EDITIONS } from './tournament-data';
 import { TOURNAMENT_ALIASES } from './tournament-aliases';
+import { calendarPublishedOn } from './calendar-pdf-discovery';
+import { ensureLevelConfirmedColumn } from './level-confirmed-column';
 
 const ALIAS_TO_CANONICAL = new Map(TOURNAMENT_ALIASES.map((a) => [a.aliasSlug, a.canonicalSlug]));
 
@@ -203,6 +205,8 @@ export async function upsertOfficialRow(row: OfficialCalendarRow, requestedYear:
   const result = { slug, name, city, country, year: editionYear, week, startDate: row.startDate, level: row.level, surface: row.surface, sourceUrl, hasProTennisLiveCode: Boolean(code), isNew: null as boolean | null };
   if (dryRun) return result;
 
+  await ensureLevelConfirmedColumn();
+
   const tournamentResult = await pool.query<{ id: string }>(
     `insert into tournaments (slug, name, city, country, updated_at)
      values ($1, $2, $3, $4, now())
@@ -241,7 +245,14 @@ export async function upsertOfficialRow(row: OfficialCalendarRow, requestedYear:
      on conflict (tournament_id, year) do update set
        week = excluded.week,
        start_date = excluded.start_date,
-       level = excluded.level,
+       -- A level seen on ATP's live calendar holds against any file published
+       -- on or before the day it was last seen there (see live-levels.ts).
+       level = case
+         when tournament_editions.level_confirmed_on is not null
+              and ($9::date is null or $9::date <= tournament_editions.level_confirmed_on)
+           then tournament_editions.level
+         else excluded.level
+       end,
        surface = excluded.surface,
        indoor = excluded.indoor,
        source = excluded.source,
@@ -275,7 +286,7 @@ export async function upsertOfficialRow(row: OfficialCalendarRow, requestedYear:
        status = 'held',
        updated_at = now()
      returning (xmax = 0) as inserted`,
-    [tournamentResult.rows[0].id, editionYear, week, row.startDate, row.level, row.surface, row.indoor, sourceUrl]
+    [tournamentResult.rows[0].id, editionYear, week, row.startDate, row.level, row.surface, row.indoor, sourceUrl, calendarPublishedOn(row.sourcePdfUrl)]
   );
 
   return { ...result, isNew: editionResult.rows[0]?.inserted ?? false };

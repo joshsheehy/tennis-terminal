@@ -37,6 +37,19 @@ export function playerZoneCalendarUrls(season: number, published: Date): string[
   );
 }
 
+/** The day a calendar file says it was published, from its name; null for anything else. */
+export function calendarPublishedOn(url: string): string | null {
+  const zone = /\/(\d{4})(\d{2})(\d{2})_\d{4}_/.exec(url);
+  if (zone) return `${zone[1]}-${zone[2]}-${zone[3]}`;
+  const tour = /as-of-(\d{1,2})-([a-z]+)-(\d{4})/i.exec(url);
+  const month = tour ? MONTH_NAMES.indexOf(tour[2].toLowerCase()) + 1 : 0;
+  return tour && month ? `${tour[3]}-${String(month).padStart(2, '0')}-${tour[1].padStart(2, '0')}` : null;
+}
+
+export function newestCalendarFirst(urls: string[]): string[] {
+  return [...urls].sort((a, b) => (calendarPublishedOn(b) ?? '').localeCompare(calendarPublishedOn(a) ?? ''));
+}
+
 export type ChallengerCalendarFamily = 'season' | 'season-two-year' | 'previous-two-year';
 
 /**

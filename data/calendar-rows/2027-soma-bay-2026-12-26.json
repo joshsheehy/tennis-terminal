@@ -1,0 +1,9 @@
+{
+  "_source": "ATP live Challenger calendar (atptour.com), read 2026-12-26. The two Soma Bay weeks are not in the 11 or 22 December calendar PDFs.",
+  "year": 2027,
+  "sourcePdfUrl": "https://www.atptour.com/en/atp-challenger-tour/calendar",
+  "rows": [
+    { "week": 7, "startDate": "2027-02-15", "name": "Soma Bay 1", "countryCode": "EGY", "level": "50", "surfaceCode": "H" },
+    { "week": 8, "startDate": "2027-02-22", "name": "Soma Bay", "countryCode": "EGY", "level": "50", "surfaceCode": "H" }
+  ]
+}

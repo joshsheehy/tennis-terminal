@@ -83,7 +83,9 @@ export async function POST(request: NextRequest) {
     typeof sourcePdfUrl !== 'string' ||
     !(
       /^https:\/\/(www\.atptour\.com|rsc\.atppz\.com)\/.+\.pdf/i.test(sourcePdfUrl) ||
-      /^https:\/\/www\.atppz\.com\//i.test(sourcePdfUrl)
+      /^https:\/\/www\.atppz\.com\//i.test(sourcePdfUrl) ||
+      // Rows copied by hand from ATP's live calendar, which lists events before any PDF does.
+      /^https:\/\/www\.atptour\.com\/en\/(-\/tournaments\/calendar|atp-challenger-tour\/calendar)/i.test(sourcePdfUrl)
     )
   ) {
     return NextResponse.json(

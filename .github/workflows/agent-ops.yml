@@ -1,6 +1,6 @@
 name: Agent ops (checked code attach + cut import)
 
-# The two writes the daily cloud routine ("TennisCuts daily PTL code sweep") is allowed to make, each
+# The writes the daily cloud routine ("TennisCuts daily PTL code sweep") is allowed to make, each
 # wrapped in the checks a person would do by hand. The routine has no ADMIN_SECRET; this workflow holds
 # it and refuses anything that does not check out. Nothing else is reachable through here.
 #
@@ -11,6 +11,12 @@ name: Agent ops (checked code attach + cut import)
 #                  apply=false (default) runs every check and writes nothing.
 #                  The city hint must also be part of the slug (so a generic word cannot pass).
 #   import-cutoffs Re-run the deterministic sheet importer for one slug + year. Idempotent.
+#   confirm-levels Challenger categories read from ATP's live calendar. `rows` is id|city|YYYY-MM-DD|level
+#                  items separated by ";". Changes only levels, matched on tournament code or city and week;
+#                  refuses the whole batch past 8 changes. apply=false (default) reports and writes nothing.
+#
+#   gh workflow run agent-ops.yml -f op=confirm-levels -f rows='7100|Pune|2027-02-15|75' -f apply=true
+#
 #   lookup         Read-only: list the stored editions matching a word (`slug` is the word). The routine
 #                  uses this to confirm a write instead of admin-get, which can write with apply=true.
 #
@@ -22,14 +28,17 @@ on:
   workflow_dispatch:
     inputs:
       op:
-        description: 'attach-code or import-cutoffs'
+        description: 'attach-code, import-cutoffs, confirm-levels or lookup'
         required: true
       slug:
-        description: 'Existing tournament slug'
-        required: true
+        description: 'Existing tournament slug (not for confirm-levels)'
+        required: false
       year:
-        description: 'Season year, e.g. 2026'
-        required: true
+        description: 'Season year, e.g. 2026 (not for confirm-levels)'
+        required: false
+      rows:
+        description: 'confirm-levels only: id|city|YYYY-MM-DD|level;...'
+        required: false
       code:
         description: 'PTL code (attach-code only)'
         required: false
@@ -37,7 +46,7 @@ on:
         description: 'A word that must appear in the posting header, e.g. the city (attach-code only)'
         required: false
       apply:
-        description: 'true to write (attach-code only; default is a checked dry run)'
+        description: 'true to write (attach-code and confirm-levels; default is a checked dry run)'
         required: false
         default: 'false'
 
@@ -56,12 +65,24 @@ jobs:
           CODE: ${{ inputs.code }}
           CITY_HINT: ${{ inputs.city_hint }}
           APPLY: ${{ inputs.apply }}
+          ROWS: ${{ inputs.rows }}
         run: |
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
+          base="${APP_URL%/}"; [[ "$base" == http* ]] || base="https://$base"
+
+          if [ "$OP" = "confirm-levels" ]; then
+            body=$(jq -cn --arg rows "$ROWS" '{rows: [$rows | split(";")[] | select(test("\\S")) | split("|") | map(gsub("^\\s+|\\s+$"; "")) | {id: .[0], city: .[1], date: .[2], level: .[3]}]}')
+            apply=false; [ "$APPLY" = "true" ] && apply=true
+            res=$(curl --fail-with-body -sS --max-time 120 -X POST -H "X-Admin-Secret: $ADMIN_SECRET" \
+              -H 'Content-Type: application/json' -d "$body" "$base/api/confirm-live-levels?apply=$apply")
+            echo "$res" | jq .
+            [ "$(echo "$res" | jq -r '.ok')" = "true" ] || fail "not applied"
+            exit 0
+          fi
+
           [[ "$SLUG" =~ ^[a-z0-9-]+$ ]] || fail "bad slug"
           [[ "$YEAR" =~ ^20[0-9]{2}$ ]] || fail "bad year"
-          base="${APP_URL%/}"; [[ "$base" == http* ]] || base="https://$base"
           get() { curl --fail-with-body -sS --max-time 120 -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Accept: application/json' "$base$1"; }
 
           if [ "$OP" = "lookup" ]; then
