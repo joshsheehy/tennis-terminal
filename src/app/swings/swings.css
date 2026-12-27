@@ -294,10 +294,8 @@
   font-size: 12px;
   font-weight: 600;
 }
-.cand-tier--same-city, .cand-tier--same-country { color: var(--status-main); }
-.cand-tier--neighbor { color: var(--status-q); }
-.cand-tier--same-region { color: var(--lvl-atp); }
-.cand-tier--far { color: var(--text-muted); }
+/* Neutral on purpose: color on this screen means event level. */
+[class*='cand-tier--'] { color: var(--text-secondary); }
 .cand-list { list-style: none; margin: 0; padding: 0; }
 .cand-row {
   display: flex;
