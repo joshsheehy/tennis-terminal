@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import type { PoolClient } from 'pg';
 import { pool } from '@/lib/db';
+import { ensureLevelConfirmedColumn } from '@/lib/level-confirmed-column';
 import { ALL_EDITIONS } from '@/lib/tournament-data';
 
 export const runtime = 'nodejs';
 
 export async function GET() {
+  await ensureLevelConfirmedColumn();
   let client: PoolClient | undefined;
 
   try {
@@ -158,7 +160,7 @@ export async function GET() {
           week = excluded.week,
           start_date = excluded.start_date,
           end_date = excluded.end_date,
-          level = excluded.level,
+          level = case when tournament_editions.level_confirmed_on is not null then tournament_editions.level else excluded.level end,
           surface = excluded.surface,
           indoor = excluded.indoor,
           source = excluded.source,

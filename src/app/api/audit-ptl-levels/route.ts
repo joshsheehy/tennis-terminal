@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { pool } from '@/lib/db';
+import { ensureLevelConfirmedColumn } from '@/lib/level-confirmed-column';
 import { isAvailableSeason, AVAILABLE_SEASONS } from '@/lib/seasons';
 import { getAtpEditionYearForStartDate } from '@/lib/atp-week';
 import { fetchPtlHeader } from '@/lib/ptl-header';
@@ -55,6 +56,7 @@ function codeFromUrls(...candidates: Array<string | null>): string | null {
 }
 
 export async function GET(request: NextRequest) {
+  await ensureLevelConfirmedColumn();
   const params = request.nextUrl.searchParams;
   const year = Number(params.get('year'));
   if (!isAvailableSeason(year)) {
@@ -190,7 +192,7 @@ export async function GET(request: NextRequest) {
     let applied = false;
     if (apply) {
       await pool.query(
-        `update tournament_editions set level = $1, updated_at = now() where id = $2`,
+        `update tournament_editions set level = $1, updated_at = now() where id = $2 and level_confirmed_on is null`,
         [correctLevel, target.edition_id]
       );
       applied = true;
