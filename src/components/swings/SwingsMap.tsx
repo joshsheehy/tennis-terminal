@@ -10,15 +10,6 @@ import { levelRank, levelShortLabel } from '@/lib/swings';
 const ROUTE = '#3CB043';
 const ROUTE_DIM = 'rgba(60, 176, 67, 0.55)';
 
-// Candidate colors in build mode, by relationship tier.
-const TIER_COLOR: Record<CandidateTier, string> = {
-  'same-city': '#22c55e',
-  'same-country': '#22c55e',
-  neighbor: '#fbbf24',
-  'same-region': '#38bdf8',
-  far: '#94a3b8',
-};
-
 // OpenFreeMap: OpenStreetMap-derived vector tiles, free, with no API key and no
 // rate limit. CARTO moved its free raster basemaps behind a signup and began
 // serving tiles stamped "API KEY REQUIRED" instead of failing, so the map still
@@ -31,15 +22,15 @@ const ROUTE_SOURCE = 'swing-routes';
 const ROUTE_LAYER_SOLID = 'swing-routes-solid';
 const ROUTE_LAYER_DASHED = 'swing-routes-dashed';
 
-// Marker color/size by event level, matching the level-badge palette used on
-// the schedule (Grand Slam purple, ATP blue, Challenger amber, ITF slate).
-// These sit on map tiles (not themed surfaces), so fixed hex values work for
+// Marker color/size by event level, in the same colors the Cuts tab uses
+// (Grand Slam purple, ATP blue, Challenger teal, ITF grey). The dots sit on map
+// tiles with a white ring and white text, so the light-theme values are used in
 // both themes.
-function levelStyle(event: SwingMapEvent): { color: string; text: string; size: number } {
-  if (/grand slam/i.test(event.level)) return { color: '#8b5cf6', text: '#ffffff', size: 34 };
-  if (event.group === 'atp') return { color: '#3b82f6', text: '#ffffff', size: 30 };
-  if (event.group === 'challenger') return { color: '#f59e0b', text: '#422006', size: 26 };
-  return { color: '#64748b', text: '#ffffff', size: 22 };
+function levelStyle(event: SwingMapEvent): { color: string; size: number } {
+  if (/grand slam/i.test(event.level)) return { color: '#7c3aed', size: 34 };
+  if (event.group === 'atp') return { color: '#2563eb', size: 30 };
+  if (event.group === 'challenger') return { color: '#0f766e', size: 26 };
+  return { color: '#6d6d72', size: 22 };
 }
 
 function levelBadgeClass(event: SwingMapEvent): string {
@@ -562,7 +553,7 @@ export default function SwingsMap({
         addMarker(
           event.latitude,
           event.longitude,
-          `<div class="swing-dot${selected ? ' swing-dot--selected' : ''}" style="--dot:${style.color};--dot-text:${style.text};width:${size}px;height:${size}px;opacity:${event.dim && !selected ? 0.5 : 1}">${event.week}</div>`,
+          `<div class="swing-dot${selected ? ' swing-dot--selected' : ''}" style="--dot:${style.color};width:${size}px;height:${size}px;opacity:${event.dim && !selected ? 0.5 : 1}">${event.week}</div>`,
           { onClick: () => onSelectRef.current(event.swingIndex), popupHtml: popupHtml(event) }
         );
       } else {
@@ -580,7 +571,7 @@ export default function SwingsMap({
   }
 
   // Build mode: numbered chain stops joined by a dashed brand-green arc, plus
-  // tier-colored, tappable candidate dots labelled with their level. Nothing else is drawn, which keeps
+  // level-colored, tappable candidate dots labelled with their level. Nothing else is drawn, which keeps
   // the map uncluttered.
   function drawBuilder() {
     setRoutes(
@@ -604,13 +595,12 @@ export default function SwingsMap({
           { popupHtml: popupHtml(event), zIndex: 200 }
         );
       } else {
-        const color = event.tier ? TIER_COLOR[event.tier] : ROUTE;
         // Tapping the dot only opens the popup so you can read the tournament
         // first; adding to the swing is an explicit button inside the popup.
         addMarker(
           event.latitude,
           event.longitude,
-          `<div class="cand-dot" style="--dot:${color}">${levelShortLabel(event.level)}</div>`,
+          `<div class="cand-dot" style="--dot:${levelStyle(event).color}">${levelShortLabel(event.level)}</div>`,
           {
             // Bigger events stay on top.
             zIndex: levelRank(event.level),
