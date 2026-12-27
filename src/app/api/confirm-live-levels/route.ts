@@ -3,7 +3,7 @@ import { revalidateTag } from 'next/cache';
 import { pool } from '@/lib/db';
 import { ensureLevelConfirmedColumn } from '@/lib/level-confirmed-column';
 import { ensureLiveCheckTables, liveCheckStatus, recordLiveCheck } from '@/lib/live-check-store';
-import { CALENDARS, compareLiveCalendar, MAX_LEVEL_CHANGES, PAST_DAYS, type Calendar, type LiveRow, type StoredEdition } from '@/lib/live-levels';
+import { CALENDARS, compareLiveCalendar, MAX_LEVEL_CHANGES, type Calendar, type LiveRow, type StoredEdition } from '@/lib/live-levels';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -50,10 +50,11 @@ export async function POST(request: NextRequest) {
      where te.status = 'held'
        and (case when $1 = 'tour' then te.level in ('ATP 250', 'ATP 500', 'ATP 1000', 'Grand Slam', 'Grand Slam Qualifying')
                  else te.level ilike 'Challenger%' end)
-       and te.start_date >= current_date - $3::int
+       -- Well before the rows that are acted on, so a finished event still finds its match.
+       and te.start_date >= current_date - 120
        -- To the end of the last month read, and a season ahead for an event that moved.
        and te.start_date <= $2::date + 90`,
-    [calendar, lastDate, PAST_DAYS]
+    [calendar, lastDate]
   );
 
   const result = compareLiveCalendar({ calendar, rows, months, editions, today });

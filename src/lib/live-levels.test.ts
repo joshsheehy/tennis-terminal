@@ -102,6 +102,27 @@ describe('compareLiveCalendar', () => {
     expect(result.findings).toEqual([]);
   });
 
+  it('does not call a late starter missing once our earlier date has passed the cutoff', () => {
+    const result = run({
+      calendar: 'tour',
+      rows: [row('7581', 'Chengdu', '2027-09-22', '250')],
+      editions: [edition('chengdu', 'Chengdu', '2027-09-20', 'ATP 250', ['7581'])],
+      months: { '2027-09': 1 },
+      today: '2027-09-27',
+    });
+    expect(result.findings).toEqual([]);
+  });
+
+  it('judges nothing after the last week the feed lists', () => {
+    const result = run({
+      rows: [row('1', 'Alpha', '2027-04-05', '50')],
+      editions: [edition('alpha', 'Alpha', '2027-04-05', 'Challenger 50'), edition('later', 'Later', '2027-04-19', 'Challenger 50')],
+      months: { '2027-04': 1 },
+    });
+    expect(result.complete).toBe(true);
+    expect(result.findings).toEqual([]);
+  });
+
   it('counts an event once however often it was posted', () => {
     expect(monthCoverage([rows[0], rows[0]], { '2027-02': 2 }).short).toEqual(['2027-02 (1 of 2)']);
   });
