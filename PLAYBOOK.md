@@ -142,12 +142,13 @@ Actions tab to register the webhook. Safe to re-run any time, e.g. after rotatin
 Pune 2027 went from two 50s to two 75s while every calendar PDF still said 50. So:
 
 - The nightly import takes the **newest-dated** PDF across Player Zone and atptour.com.
-- The daily cloud routine reads ATP's live calendar (`atptour.com/en/-/tournaments/calendar/challenger`,
-  WebFetch only: scripts get a 403, do not work around it) and posts what it saw to `agent-ops.yml`
-  `confirm-levels`. A confirmed level is stamped with that day (`level_confirmed_on`), and no PDF
-  published on or before it can change the level back.
-- The fetch returns only the first ~40k characters, about the next two months. Later months are
-  confirmed as they come closer.
+- A separate daily cloud routine, "TennisCuts daily Challenger category check" (13:00 UTC), reads ATP's
+  live calendar (`atptour.com/en/-/tournaments/calendar/challenger`) and posts what it saw to
+  `agent-ops.yml` `confirm-levels`. A confirmed level is stamped with that day (`level_confirmed_on`),
+  and no PDF published on or before it can change the level back.
+- WebFetch only: scripts get a 403, do not work around it. The cloud tool will not quote the raw JSON,
+  so the routine asks for a table of the fields twice and keeps only rows where both reads agree.
+- The feed runs about three months ahead. Later events are confirmed as they enter it.
 - `confirm-levels` only changes levels. Events it reports as `notOnSite` are added by hand through
   `data/calendar-rows/` and `import-calendar-rows.yml`.
 
