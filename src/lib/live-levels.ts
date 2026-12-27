@@ -79,7 +79,13 @@ export function compareLiveCalendar(input: {
   // Counted before past rows are dropped: ATP's monthly counts include finished events.
   const coverage = monthCoverage(input.rows, input.months);
   // Team events count towards ATP's monthly totals but are not tournaments we list.
-  const rows = input.rows.filter((r) => r.date >= addDays(today, -PAST_DAYS) && !TEAM_EVENTS.includes(r.level));
+  const rows = input.rows.filter((r) => !TEAM_EVENTS.includes(r.level));
+  // Finished events are matched like any other and only then ignored. Dropping them first would report an
+  // event as missing when our date and ATP's fall on different sides of the cutoff.
+  const current = (row: LiveRow) => row.date >= addDays(today, -PAST_DAYS);
+  // The feed stops part way through the season. A month it has just opened can match its own count while
+  // holding only the first week, so nothing after the last row is judged absent.
+  const lastListed = input.rows.reduce((last, r) => (r.date > last ? r.date : last), '');
 
   const matched: Array<{ row: LiveRow; edition: StoredEdition }> = [];
   const used = new Set<string>();
@@ -111,20 +117,20 @@ export function compareLiveCalendar(input: {
   }
 
   // The feed prints 0 for a category it has not set.
-  const known = matched.filter(({ row }) => levels[row.level]);
+  const known = matched.filter(({ row }) => current(row) && levels[row.level]);
   const changes = known
     .filter(({ row, edition }) => edition.level !== levels[row.level])
     .map(({ row, edition }) => ({ editionId: edition.editionId, slug: edition.slug, startDate: edition.startDate, from: edition.level, to: levels[row.level] }));
 
   const findings: Finding[] = [];
-  for (const row of unmatched) {
+  for (const row of unmatched.filter(current)) {
     findings.push({
       key: `${calendar}|missing|${row.id}|${month(row.date)}`,
       kind: 'missing',
       text: `Not on the site: ${row.city}, ${row.date}, ${levels[row.level] ?? 'no category yet'}`,
     });
   }
-  for (const { row, edition } of matched) {
+  for (const { row, edition } of matched.filter((m) => current(m.row))) {
     if (days(row.date, edition.startDate) <= DATE_TOLERANCE_DAYS) continue;
     findings.push({
       key: `${calendar}|moved|${edition.slug}|${row.date}`,
@@ -134,7 +140,7 @@ export function compareLiveCalendar(input: {
   }
   // Absence only means something for a month read in full. Qualifying weeks are our own rows, not ATP's.
   for (const e of editions) {
-    if (used.has(e.editionId) || e.startDate < today || e.level.includes('Qualifying')) continue;
+    if (used.has(e.editionId) || e.startDate < today || e.startDate > lastListed || e.level.includes('Qualifying')) continue;
     if (!coverage.complete.includes(month(e.startDate))) continue;
     findings.push({
       key: `${calendar}|dropped|${e.slug}|${e.startDate}`,
@@ -149,6 +155,6 @@ export function compareLiveCalendar(input: {
     findings,
     shortMonths: coverage.short,
     complete: coverage.short.length === 0 && coverage.complete.length > 0,
-    unknownLevel: matched.filter(({ row }) => !levels[row.level]).map(({ row }) => `${row.city} ${row.date}`),
+    unknownLevel: matched.filter(({ row }) => current(row) && !levels[row.level]).map(({ row }) => `${row.city} ${row.date}`),
   };
 }
