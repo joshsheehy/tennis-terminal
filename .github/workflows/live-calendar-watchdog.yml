@@ -1,0 +1,69 @@
+name: Live calendar watchdog
+
+# The daily cloud routine reads ATP's live calendar (agent-ops.yml confirm-levels). This checks that it is
+# actually happening, without depending on it: a message if either calendar has had no complete read for more
+# than two days, and on Mondays a summary with anything still open.
+#
+#   gh workflow run live-calendar-watchdog.yml -f max_age_days=-1 -f test=true   (forces the warning)
+
+on:
+  schedule:
+    - cron: '0 16 * * *'
+  workflow_dispatch:
+    inputs:
+      max_age_days:
+        description: 'Warn when the last complete read is older than this many days'
+        required: false
+        default: '2'
+      test:
+        description: 'true to label the message as a test'
+        required: false
+        default: 'false'
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      APP_URL: ${{ secrets.APP_URL }}
+      ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - name: Check the last complete reads
+        env:
+          MAX_AGE: ${{ inputs.max_age_days || '2' }}
+          TEST: ${{ inputs.test }}
+        run: |
+          set -euo pipefail
+          send() {
+            curl --fail-with-body -sS --max-time 30 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              -H 'content-type: application/json' \
+              -d "$(jq -n --arg chat "$TELEGRAM_CHAT_ID" --arg text "$1" '{chat_id: $chat, text: $text, parse_mode: "HTML", disable_web_page_preview: true}')" >/dev/null
+          }
+          head='<b>TennisCuts calendar</b>'; [ "$TEST" = "true" ] && head='<b>TEST — TennisCuts calendar</b>'
+          base="${APP_URL%/}"; [[ "$base" == http* ]] || base="https://$base"
+          if ! res=$(curl --fail-with-body -sS --max-time 60 --retry 4 --retry-delay 30 --retry-all-errors \
+                       -H "X-Admin-Secret: $ADMIN_SECRET" "$base/api/confirm-live-levels"); then
+            send "$head
+          The watchdog could not reach the site, so the daily calendar check is unverified."
+            exit 1
+          fi
+          echo "$res" | jq .
+          stale=$(echo "$res" | jq -r --argjson max "$MAX_AGE" '
+            . as $r | ["challenger","tour"][] as $c
+            | ([$r.runs[] | select(.calendar == $c)][0]) as $run
+            | select($run == null or $run.daysSinceComplete > $max)
+            | "No complete read of the \($c) calendar " + (if $run == null then "yet" else "since \($run.lastComplete)" end)')
+          monday=""
+          if [ "$(date -u +%u)" = "1" ]; then
+            monday=$(echo "$res" | jq -r '
+              def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;");
+              "Weekly check. Last complete read: " + ([.runs[] | "\(.calendar) \(.lastComplete)"] | join(", "))
+              + (if (.open | length) == 0 then "\nNothing open."
+                 else "\nStill open:\n" + ([.open[:15][] | "• " + (.message | esc)] | join("\n"))
+                      + (if (.open | length) > 15 then "\n…and \((.open | length) - 15) more" else "" end) end)')
+          fi
+          text=$(printf '%s\n%s' "$stale" "$monday" | sed '/^$/d')
+          if [ -n "$text" ]; then send "$head
+          $text"; echo "Telegram sent"; else echo "all good, nothing sent"; fi

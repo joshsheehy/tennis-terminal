@@ -1,56 +1,109 @@
 import { describe, expect, it } from 'vitest';
-import { matchLiveRows, type StoredEdition } from './live-levels';
+import { compareLiveCalendar, monthCoverage, type Calendar, type LiveRow, type StoredEdition } from './live-levels';
 import { calendarPublishedOn, newestCalendarFirst } from './calendar-pdf-discovery';
 
 const edition = (slug: string, city: string, startDate: string, level: string, codes: string[] = []): StoredEdition => ({
-  editionId: slug,
+  editionId: `${slug}@${startDate}`,
   slug,
   name: city,
   city,
   startDate,
-  level: `Challenger ${level}`,
+  level,
   codes,
 });
+const row = (id: string, city: string, date: string, level: string): LiveRow => ({ id, city, date, level });
 
-describe('matchLiveRows', () => {
-  const editions = [
-    edition('pune-pune', 'Pune', '2027-02-15', '50', ['7100']),
-    edition('pune-2', 'Pune 2', '2027-02-22', '50'),
-    edition('cuernavaca', 'Cuernavaca', '2027-03-15', '75', ['6963']),
-    edition('alicante', 'Alicante', '2027-03-22', '100'),
-  ];
+const editions = [
+  edition('pune-pune', 'Pune', '2027-02-15', 'Challenger 50', ['7100']),
+  edition('pune-2', 'Pune 2', '2027-02-22', 'Challenger 50'),
+  edition('cuernavaca', 'Cuernavaca', '2027-02-15', 'Challenger 75', ['6963']),
+];
+const rows = [
+  row('7100', 'Pune', '2027-02-15', '75'),
+  row('3209', 'Pune', '2027-02-22', '75'),
+  row('6963', 'Morelos', '2027-02-15', '75'),
+];
+const run = (over: { rows?: LiveRow[]; editions?: StoredEdition[]; months?: Record<string, number>; today?: string; calendar?: Calendar } = {}) =>
+  compareLiveCalendar({ calendar: 'challenger', rows, editions, months: { '2027-02': 3 }, today: '2026-12-27', ...over });
 
-  it('reports both Punes moving to 75, each on its own week', () => {
-    const { changes } = matchLiveRows(
-      [
-        { id: '7100', city: 'Pune', date: '2027-02-15', level: '75' },
-        { id: '3209', city: 'Pune', date: '2027-02-22', level: '75' },
-      ],
-      editions
-    );
-    expect(changes.map((c) => [c.slug, c.to])).toEqual([
+describe('compareLiveCalendar', () => {
+  it('moves both Punes to 75 and follows a code under another place name', () => {
+    const result = run();
+    expect(result.changes.map((c) => [c.slug, c.to])).toEqual([
       ['pune-pune', 'Challenger 75'],
       ['pune-2', 'Challenger 75'],
     ]);
+    expect(result.findings).toEqual([]);
+    expect(result.complete).toBe(true);
   });
 
-  it('follows the tournament code when the feed uses another place name', () => {
-    const result = matchLiveRows([{ id: '6963', city: 'Morelos', date: '2027-03-15', level: '75' }], editions);
-    expect(result.matched).toHaveLength(1);
+  it('marks a short month as incomplete and draws no conclusion from what is absent', () => {
+    const result = run({ rows: rows.slice(0, 2) });
+    expect(result.complete).toBe(false);
+    expect(result.shortMonths).toEqual(['2027-02 (2 of 3)']);
+    expect(result.findings).toEqual([]);
+  });
+
+  it('is never complete without ATP month counts', () => {
+    expect(run({ months: {} }).complete).toBe(false);
+  });
+
+  it('reports an event ATP moved by a week as moved, not as missing and dropped', () => {
+    const result = run({ rows: [row('7100', 'Pune', '2027-02-22', '50')], editions: [editions[0]], months: { '2027-02': 1 } });
+    expect(result.findings.map((f) => f.kind)).toEqual(['moved']);
+  });
+
+  it('allows a Sunday or Wednesday start', () => {
+    const result = run({ rows: [row('7100', 'Pune', '2027-02-17', '50')], editions: [editions[0]], months: { '2027-02': 1 } });
+    expect(result.findings).toEqual([]);
+  });
+
+  it('reports a dropped event and a missing one', () => {
+    const result = run({ rows: [rows[0], rows[1], row('3055', 'Soma Bay', '2027-02-15', '50')] });
+    expect(result.findings.map((f) => f.kind).sort()).toEqual(['dropped', 'missing']);
+  });
+
+  it('says nothing about finished events, though ATP still lists and counts them', () => {
+    const january = [row('7808', 'Bengaluru', '2027-01-04', '125')];
+    const result = run({ rows: [...january, ...rows], months: { '2027-01': 1, '2027-02': 3 }, today: '2027-02-10' });
+    expect(result.complete).toBe(true);
+    expect(result.findings).toEqual([]);
+  });
+
+  it('leaves a level alone when the feed has none', () => {
+    const result = run({ rows: [row('7100', 'Pune', '2027-02-15', '0')], editions: [editions[0]], months: { '2027-02': 1 } });
     expect(result.changes).toEqual([]);
+    expect(result.unknownLevel).toEqual(['Pune 2027-02-15']);
   });
 
-  it('leaves a level alone when the feed has none, and only reports unknown events', () => {
-    const result = matchLiveRows(
-      [
-        { id: '2955', city: 'Alicante', date: '2027-03-22', level: '0' },
-        { id: '3055', city: 'Soma Bay', date: '2027-02-15', level: '50' },
+  it('follows a tour level from 250 to 500 and keeps quiet about our qualifying rows', () => {
+    const result = run({
+      calendar: 'tour',
+      rows: [row('451', 'Doha', '2027-02-15', '500'), row('580', 'Melbourne', '2027-02-17', 'GS')],
+      editions: [
+        edition('doha', 'Doha', '2027-02-15', 'ATP 250'),
+        edition('ao', 'Melbourne', '2027-02-18', 'Grand Slam'),
+        edition('ao-q', 'Melbourne', '2027-02-11', 'Grand Slam Qualifying'),
       ],
-      editions
-    );
-    expect(result.changes).toEqual([]);
-    expect(result.unknownLevel.map((r) => r.city)).toEqual(['Alicante']);
-    expect(result.notOnSite.map((r) => r.city)).toEqual(['Soma Bay']);
+      months: { '2027-02': 2 },
+    });
+    expect(result.changes.map((c) => [c.slug, c.to])).toEqual([['doha', 'ATP 500']]);
+    expect(result.findings).toEqual([]);
+  });
+
+  it('counts team events towards the month without reporting them', () => {
+    const result = run({
+      calendar: 'tour',
+      rows: [row('9900', 'Perth-Sydney', '2027-01-01', 'UC'), row('339', 'Brisbane', '2027-01-04', '250')],
+      editions: [edition('brisbane', 'Brisbane', '2027-01-04', 'ATP 250')],
+      months: { '2027-01': 2 },
+    });
+    expect(result.complete).toBe(true);
+    expect(result.findings).toEqual([]);
+  });
+
+  it('counts an event once however often it was posted', () => {
+    expect(monthCoverage([rows[0], rows[0]], { '2027-02': 2 }).short).toEqual(['2027-02 (1 of 2)']);
   });
 });
 

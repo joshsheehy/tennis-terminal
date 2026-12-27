@@ -11,11 +11,14 @@ name: Agent ops (checked code attach + cut import)
 #                  apply=false (default) runs every check and writes nothing.
 #                  The city hint must also be part of the slug (so a generic word cannot pass).
 #   import-cutoffs Re-run the deterministic sheet importer for one slug + year. Idempotent.
-#   confirm-levels Challenger categories read from ATP's live calendar. `rows` is id|city|YYYY-MM-DD|level
-#                  items separated by ";". Changes only levels, matched on tournament code or city and week;
-#                  refuses the whole batch past 8 changes. apply=false (default) reports and writes nothing.
+#   confirm-levels ATP's live calendar as read by the daily routine. `rows` is id|city|YYYY-MM-DD|level items
+#                  separated by ";", `months` is ATP's event count per month ("2027-01:18,2027-02:15") and
+#                  `calendar` is challenger (default) or tour. Changes only levels; reports moved, dropped and
+#                  missing events; refuses past 8 level changes. With apply=true it also sends the Telegram
+#                  message itself when there is something new. apply=false (default) writes and sends nothing.
 #
-#   gh workflow run agent-ops.yml -f op=confirm-levels -f rows='7100|Pune|2027-02-15|75' -f apply=true
+#   gh workflow run agent-ops.yml -f op=confirm-levels -f calendar=challenger -f months='2027-02:15' \
+#     -f rows='7100|Pune|2027-02-15|75' -f apply=true
 #
 #   lookup         Read-only: list the stored editions matching a word (`slug` is the word). The routine
 #                  uses this to confirm a write instead of admin-get, which can write with apply=true.
@@ -39,6 +42,13 @@ on:
       rows:
         description: 'confirm-levels only: id|city|YYYY-MM-DD|level;...'
         required: false
+      months:
+        description: 'confirm-levels only: 2027-01:18,2027-02:15'
+        required: false
+      calendar:
+        description: 'confirm-levels only: challenger or tour'
+        required: false
+        default: 'challenger'
       code:
         description: 'PTL code (attach-code only)'
         required: false
@@ -66,17 +76,32 @@ jobs:
           CITY_HINT: ${{ inputs.city_hint }}
           APPLY: ${{ inputs.apply }}
           ROWS: ${{ inputs.rows }}
+          MONTHS: ${{ inputs.months }}
+          CALENDAR: ${{ inputs.calendar }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
           base="${APP_URL%/}"; [[ "$base" == http* ]] || base="https://$base"
 
           if [ "$OP" = "confirm-levels" ]; then
-            body=$(jq -cn --arg rows "$ROWS" '{rows: [$rows | split(";")[] | select(test("\\S")) | split("|") | map(gsub("^\\s+|\\s+$"; "")) | {id: .[0], city: .[1], date: .[2], level: .[3]}]}')
+            [[ "$CALENDAR" =~ ^(challenger|tour)$ ]] || fail "calendar must be challenger or tour"
+            body=$(jq -cn --arg rows "$ROWS" --arg months "$MONTHS" '{
+              rows: [$rows | split(";")[] | select(test("\\S")) | split("|") | map(gsub("^\\s+|\\s+$"; "")) | {id: .[0], city: .[1], date: .[2], level: .[3]}],
+              months: ([$months | split(",")[] | select(test("\\S")) | split(":") | {(.[0] | gsub("\\s"; "")): (.[1] | tonumber)}] | add // {})
+            }')
             apply=false; [ "$APPLY" = "true" ] && apply=true
-            res=$(curl --fail-with-body -sS --max-time 120 -X POST -H "X-Admin-Secret: $ADMIN_SECRET" \
-              -H 'Content-Type: application/json' -d "$body" "$base/api/confirm-live-levels?apply=$apply")
+            res=$(curl --fail-with-body -sS --max-time 180 -X POST -H "X-Admin-Secret: $ADMIN_SECRET" \
+              -H 'Content-Type: application/json' -d "$body" "$base/api/confirm-live-levels?calendar=$CALENDAR&apply=$apply")
             echo "$res" | jq .
+            message=$(echo "$res" | jq -r '.message // ""')
+            if [ "$apply" = "true" ] && [ -n "$message" ]; then
+              curl --fail-with-body -sS --max-time 30 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+                -H 'content-type: application/json' \
+                -d "$(jq -n --arg chat "$TELEGRAM_CHAT_ID" --arg text "$message" '{chat_id: $chat, text: $text, parse_mode: "HTML", disable_web_page_preview: true}')" >/dev/null
+              echo "Telegram sent"
+            fi
             [ "$(echo "$res" | jq -r '.ok')" = "true" ] || fail "not applied"
             exit 0
           fi
