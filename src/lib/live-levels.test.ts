@@ -91,6 +91,17 @@ describe('compareLiveCalendar', () => {
     expect(result.findings).toEqual([]);
   });
 
+  it('counts team events towards the month without reporting them', () => {
+    const result = run({
+      calendar: 'tour',
+      rows: [row('9900', 'Perth-Sydney', '2027-01-01', 'UC'), row('339', 'Brisbane', '2027-01-04', '250')],
+      editions: [edition('brisbane', 'Brisbane', '2027-01-04', 'ATP 250')],
+      months: { '2027-01': 2 },
+    });
+    expect(result.complete).toBe(true);
+    expect(result.findings).toEqual([]);
+  });
+
   it('counts an event once however often it was posted', () => {
     expect(monthCoverage([rows[0], rows[0]], { '2027-02': 2 }).short).toEqual(['2027-02 (1 of 2)']);
   });

@@ -21,6 +21,7 @@ export const MAX_LEVEL_CHANGES = 8;
 export const PAST_DAYS = 6;
 /** Sunday, Tuesday and Wednesday starts are normal against our Monday dates. */
 export const DATE_TOLERANCE_DAYS = 3;
+const TEAM_EVENTS = ['UC', 'LVR'];
 const NAME_MATCH_DAYS = 6;
 const CODE_MATCH_DAYS = 90;
 
@@ -77,7 +78,8 @@ export function compareLiveCalendar(input: {
   const levels = LIVE_LEVELS[calendar];
   // Counted before past rows are dropped: ATP's monthly counts include finished events.
   const coverage = monthCoverage(input.rows, input.months);
-  const rows = input.rows.filter((r) => r.date >= addDays(today, -PAST_DAYS));
+  // Team events count towards ATP's monthly totals but are not tournaments we list.
+  const rows = input.rows.filter((r) => r.date >= addDays(today, -PAST_DAYS) && !TEAM_EVENTS.includes(r.level));
 
   const matched: Array<{ row: LiveRow; edition: StoredEdition }> = [];
   const used = new Set<string>();

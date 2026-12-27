@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
   const rows: LiveRow[] = Array.isArray(body?.rows) ? body.rows : [];
   const months: Record<string, number> = body?.months && typeof body.months === 'object' ? body.months : {};
   const valid = rows.every(
-    (r) => /^\d{2,5}$/.test(r?.id) && typeof r.city === 'string' && r.city.trim() && /^20\d{2}-\d{2}-\d{2}$/.test(r.date) && /^(\d{1,4}|GS)$/.test(r.level)
+    (r) => /^\d{2,5}$/.test(r?.id) && typeof r.city === 'string' && r.city.trim() && /^20\d{2}-\d{2}-\d{2}$/.test(r.date) && /^(\d{1,4}|GS|UC|LVR)$/.test(r.level)
   );
   const validMonths = Object.entries(months).every(([m, n]) => /^20\d{2}-\d{2}$/.test(m) && Number.isInteger(n) && n >= 0);
   if (!CALENDARS.includes(calendar) || !rows.length || rows.length > 250 || !valid || !validMonths) {
