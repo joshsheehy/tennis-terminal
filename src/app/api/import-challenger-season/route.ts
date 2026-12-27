@@ -1,3 +1,4 @@
+import { ensureLevelConfirmedColumn } from '@/lib/level-confirmed-column';
 import { isAvailableSeason, AVAILABLE_SEASONS } from '@/lib/seasons';
 import { revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
@@ -104,6 +105,7 @@ async function ensureEditionRow(
   surface: string,
   source: string
 ): Promise<string> {
+  await ensureLevelConfirmedColumn();
   const result = await pool.query<{ id: string }>(
     `insert into tournament_editions (
        tournament_id, year, week, start_date, level, surface,
@@ -118,7 +120,7 @@ async function ensureEditionRow(
                    then tournament_editions.week else excluded.week end,
        start_date = case when tournament_editions.source = 'atp_official_calendar_pdf'
                          then tournament_editions.start_date else excluded.start_date end,
-       level = excluded.level,
+       level = case when tournament_editions.level_confirmed_on is not null then tournament_editions.level else excluded.level end,
        surface = excluded.surface,
        source = case when tournament_editions.source = 'atp_official_calendar_pdf'
                      then tournament_editions.source else excluded.source end,
