@@ -23,14 +23,14 @@ const ROUTE_LAYER_SOLID = 'swing-routes-solid';
 const ROUTE_LAYER_DASHED = 'swing-routes-dashed';
 
 // Marker color/size by event level, in the same colors the Cuts tab uses
-// (Grand Slam purple, ATP blue, Challenger teal, ITF grey). The dots sit on map
+// (Grand Slam purple, ATP blue, Challenger teal, ITF plum). The dots sit on map
 // tiles with a white ring and white text, so the light-theme values are used in
 // both themes.
 function levelStyle(event: SwingMapEvent): { color: string; size: number } {
   if (/grand slam/i.test(event.level)) return { color: '#7c3aed', size: 34 };
   if (event.group === 'atp') return { color: '#2563eb', size: 30 };
   if (event.group === 'challenger') return { color: '#0f766e', size: 26 };
-  return { color: '#6d6d72', size: 22 };
+  return { color: '#9d3f72', size: 22 };
 }
 
 function levelBadgeClass(event: SwingMapEvent): string {

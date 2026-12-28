@@ -44,8 +44,8 @@
   --lvl-ch:              #b45309;
   --lvl-ch-bg:           rgba(180, 83, 9, 0.1);
   --lvl-chal:            #0f766e;
-  --lvl-itf:             #6d6d72;
-  --lvl-itf-bg:          rgba(109, 109, 114, 0.1);
+  --lvl-itf:             #9d3f72;
+  --lvl-itf-bg:          rgba(157, 63, 114, 0.1);
 
   /* Surface dots */
   --surf-hard:           #3b82f6;
@@ -115,8 +115,8 @@
   --lvl-ch:              #e5a13d;
   --lvl-ch-bg:           rgba(217, 158, 57, 0.13);
   --lvl-chal:            #4db6ac;
-  --lvl-itf:             #98989f;
-  --lvl-itf-bg:          rgba(152, 152, 159, 0.14);
+  --lvl-itf:             #d98cb5;
+  --lvl-itf-bg:          rgba(217, 140, 181, 0.14);
 
   --surf-hard:           #60a5fa;
   --surf-clay:           #e8734a;
@@ -173,8 +173,8 @@
     --lvl-ch:              #e5a13d;
     --lvl-ch-bg:           rgba(217, 158, 57, 0.13);
     --lvl-chal:            #4db6ac;
-    --lvl-itf:             #98989f;
-    --lvl-itf-bg:          rgba(152, 152, 159, 0.14);
+    --lvl-itf:             #d98cb5;
+    --lvl-itf-bg:          rgba(217, 140, 181, 0.14);
 
     --surf-hard:           #60a5fa;
     --surf-clay:           #e8734a;
