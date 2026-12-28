@@ -89,6 +89,11 @@ const COUNTRY_NAMES: Record<string, string> = {
   korea: 'South Korea',
   'republic of korea': 'South Korea',
   czechia: 'Czech Republic',
+  'slovak republic': 'Slovakia',
+  türkiye: 'Turkey',
+  turkiye: 'Turkey',
+  'russian federation': 'Russia',
+  'viet nam': 'Vietnam',
 };
 export const siteCountry = (value: string) => COUNTRY_NAMES[value.trim().toLowerCase()] ?? value.trim();
 
