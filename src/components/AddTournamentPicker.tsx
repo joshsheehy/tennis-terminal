@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { accountApi } from '@/lib/account-client';
 import type { TournamentSearchResult } from '@/lib/tournament-search';
+import { levelInkClass } from '@/lib/level-ink';
 
 // Search any tournament, past or future, and add it to Saved — shown on the
 // Saved page in Edit mode.
@@ -113,7 +114,7 @@ export default function AddTournamentPicker({ savedIds, onClose }: { savedIds: s
                     <span className="saved-row__name">{displayName(r.name)}</span>
                     <span className="saved-row__meta">
                       {r.year} · {r.city}
-                      {r.country ? `, ${r.country}` : ''} · {r.level}
+                      {r.country ? `, ${r.country}` : ''} · <span className={levelInkClass(r.level)}>{r.level}</span>
                     </span>
                   </span>
                 </div>

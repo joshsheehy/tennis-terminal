@@ -37,13 +37,13 @@
   --brand-ring:          rgba(60, 176, 67, 0.4);
 
   /* Level accents (badges on schedule rows) */
-  --lvl-gs:              #7c3aed;
-  --lvl-gs-bg:           rgba(124, 58, 237, 0.1);
-  --lvl-atp:             #2563eb;
-  --lvl-atp-bg:          rgba(37, 99, 235, 0.1);
+  --lvl-gs:              #c02a6c;
+  --lvl-gs-bg:           rgba(192, 42, 108, 0.1);
+  --lvl-atp:             #6d3fc4;
+  --lvl-atp-bg:          rgba(109, 63, 196, 0.1);
   --lvl-ch:              #b45309;
   --lvl-ch-bg:           rgba(180, 83, 9, 0.1);
-  --lvl-chal:            #0f766e;
+  --lvl-chal:            #9a6a00;
   --lvl-itf:             #6d6d72;
   --lvl-itf-bg:          rgba(109, 109, 114, 0.1);
 
@@ -108,15 +108,15 @@
   --brand-soft:          rgba(63, 143, 87, 0.18);
   --brand-ring:          rgba(63, 143, 87, 0.45);
 
-  --lvl-gs:              #b195f5;
-  --lvl-gs-bg:           rgba(167, 139, 250, 0.14);
-  --lvl-atp:             #7aa5f8;
-  --lvl-atp-bg:          rgba(96, 165, 250, 0.13);
+  --lvl-gs:              #ff8fbe;
+  --lvl-gs-bg:           rgba(255, 143, 190, 0.14);
+  --lvl-atp:             #b79cff;
+  --lvl-atp-bg:          rgba(183, 156, 255, 0.13);
   --lvl-ch:              #e5a13d;
   --lvl-ch-bg:           rgba(217, 158, 57, 0.13);
-  --lvl-chal:            #4db6ac;
-  --lvl-itf:             #98989f;
-  --lvl-itf-bg:          rgba(152, 152, 159, 0.14);
+  --lvl-chal:            #f7cc60;
+  --lvl-itf:             #b0b0b8;
+  --lvl-itf-bg:          rgba(176, 176, 184, 0.14);
 
   --surf-hard:           #60a5fa;
   --surf-clay:           #e8734a;
@@ -166,15 +166,15 @@
     --brand-soft:          rgba(63, 143, 87, 0.18);
     --brand-ring:          rgba(63, 143, 87, 0.45);
 
-    --lvl-gs:              #b195f5;
-    --lvl-gs-bg:           rgba(167, 139, 250, 0.14);
-    --lvl-atp:             #7aa5f8;
-    --lvl-atp-bg:          rgba(96, 165, 250, 0.13);
+    --lvl-gs:              #ff8fbe;
+    --lvl-gs-bg:           rgba(255, 143, 190, 0.14);
+    --lvl-atp:             #b79cff;
+    --lvl-atp-bg:          rgba(183, 156, 255, 0.13);
     --lvl-ch:              #e5a13d;
     --lvl-ch-bg:           rgba(217, 158, 57, 0.13);
-    --lvl-chal:            #4db6ac;
-    --lvl-itf:             #98989f;
-    --lvl-itf-bg:          rgba(152, 152, 159, 0.14);
+    --lvl-chal:            #f7cc60;
+    --lvl-itf:             #b0b0b8;
+    --lvl-itf-bg:          rgba(176, 176, 184, 0.14);
 
     --surf-hard:           #60a5fa;
     --surf-clay:           #e8734a;
@@ -621,6 +621,11 @@ td {
 .surface-dot--hard  { background: var(--surf-hard); }
 .surface-dot--clay  { background: var(--surf-clay); }
 .surface-dot--grass { background: var(--surf-grass); }
+/* The same dot on the Clay/Hard/Grass filters teaches what the colors mean.
+   A lit filter is green, so its dot gets a white ring. */
+.chip-surf { display: inline-block; margin-right: 6px; vertical-align: 1px; }
+.chip--on .chip-surf,
+.filter-chip--on .chip-surf { box-shadow: 0 0 0 1.5px #ffffff; }
 
 .t-lvl {
   font-size: 12px;
@@ -631,6 +636,10 @@ td {
 .t-lvl--gs  { color: var(--lvl-gs); }
 .t-lvl--atp { color: var(--lvl-atp); }
 .t-lvl--ch  { color: var(--lvl-chal); }
+.lvl-ink { color: var(--lvl-itf); font-weight: 600; }
+.lvl-ink--gs  { color: var(--lvl-gs); }
+.lvl-ink--atp { color: var(--lvl-atp); }
+.lvl-ink--ch  { color: var(--lvl-chal); }
 .t-surf {
   display: inline-flex;
   align-items: center;

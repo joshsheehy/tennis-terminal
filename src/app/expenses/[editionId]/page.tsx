@@ -9,6 +9,7 @@ import { currentUserFromCookies } from '@/lib/auth-request';
 import { getEditionsWithCutoffsByIds } from '@/lib/db';
 import { getDisplayCurrency, listExpenses } from '@/lib/expenses';
 import { listResults, loadPrizeTable } from '@/lib/trip-results';
+import { levelInkClass } from '@/lib/level-ink';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Expenses', robots: { index: false } };
@@ -52,7 +53,9 @@ export default async function TournamentExpensesPage({
         {e.name.replace(/,\s*[A-Z]{2}$/, '')} <span className="exp-title__year">· {e.year}</span>
       </h1>
       <p className="page-lede" style={{ marginBottom: 18 }}>
-        {[where, e.level, dates ? `${dates}, ${e.year}` : null].filter(Boolean).join(' · ')}
+        {where ? `${where} · ` : ''}
+        <span className={levelInkClass(e.level)}>{e.level}</span>
+        {dates ? ` · ${dates}, ${e.year}` : ''}
       </p>
       <ExpenseTracker
         key={editionId}

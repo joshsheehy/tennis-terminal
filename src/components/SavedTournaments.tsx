@@ -6,6 +6,7 @@ import { useState } from 'react';
 import AddTournamentPicker from '@/components/AddTournamentPicker';
 import { accountApi } from '@/lib/account-client';
 import type { Phase, SavedItem, Tab } from '@/lib/saved-schedule';
+import { levelInkClass } from '@/lib/level-ink';
 
 // The Saved page's list: Upcoming / Past tabs (the tournament on now leads
 // Upcoming), one compact row per tournament, and an Edit mode that reveals the
@@ -146,7 +147,7 @@ export default function SavedTournaments({
                     <span className="saved-row__name">{displayName(r.name)}</span>
                     <span className="saved-row__meta">
                       {r.city}
-                      {r.country ? `, ${r.country}` : ''} · {r.level}
+                      {r.country ? `, ${r.country}` : ''} · <span className={levelInkClass(r.level)}>{r.level}</span>
                     </span>
                   </span>
                 </Link>

@@ -15,6 +15,7 @@ import { loadConditionsForEditions } from '@/lib/edition-conditions';
 import { parseEditionIds } from '@/lib/auth-core';
 import { scheduleShareText, toShareStops } from '@/lib/schedule-share';
 import { shareMetadata } from '@/lib/share-meta';
+import { levelInkClass } from '@/lib/level-ink';
 
 export const dynamic = 'force-dynamic';
 
@@ -284,7 +285,7 @@ export default async function SchedulePage({
                   </div>
                 </div>
                 <p className="sched-card__meta">
-                  {e.city}{e.country ? `, ${e.country}` : ''} · {e.level} · {e.surface}
+                  {e.city}{e.country ? `, ${e.country}` : ''} · <span className={levelInkClass(e.level)}>{e.level}</span> · {e.surface}
                 </p>
 
                 <div className={five ? 'sched-cuts sched-cuts--four' : 'sched-cuts'}>

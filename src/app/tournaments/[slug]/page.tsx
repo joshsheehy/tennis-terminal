@@ -13,6 +13,7 @@ import { trendCut } from '@/lib/trend-cut';
 import { resolveTournamentPtlCode } from '@/lib/tournament-links';
 import { SITE_NAME, SITE_URL } from '@/lib/brand';
 import { shareMetadata } from '@/lib/share-meta';
+import { levelInkClass } from '@/lib/level-ink';
 
 // Look up the most recent protennislive_code we know for a slug, so the
 // CutoffTable can render a "PDF source" link even when no cuts snapshot
@@ -619,7 +620,7 @@ export default async function TournamentDetailPage({
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <span className="pill-note">
-                  Level: <strong>{fallback(row.edition.level)}</strong>
+                  Level: <strong className={levelInkClass(row.edition.level ?? '')}>{fallback(row.edition.level)}</strong>
                   {row.same_level_as_previous_year === false && prevRow && (
                     <span className="was"> ← was {fallback(prevRow.edition.level)}</span>
                   )}

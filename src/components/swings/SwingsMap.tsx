@@ -22,15 +22,14 @@ const ROUTE_SOURCE = 'swing-routes';
 const ROUTE_LAYER_SOLID = 'swing-routes-solid';
 const ROUTE_LAYER_DASHED = 'swing-routes-dashed';
 
-// Marker color/size by event level, in the same colors the Cuts tab uses
-// (Grand Slam purple, ATP blue, Challenger teal, ITF grey). The dots sit on map
-// tiles with a white ring and white text, so the light-theme values are used in
-// both themes.
+// Marker color/size by event level. The colors are the same tokens the Cuts tab
+// uses, so they follow the light/dark theme. Blue, orange-red and green are left
+// for surfaces.
 function levelStyle(event: SwingMapEvent): { color: string; size: number } {
-  if (/grand slam/i.test(event.level)) return { color: '#7c3aed', size: 34 };
-  if (event.group === 'atp') return { color: '#2563eb', size: 30 };
-  if (event.group === 'challenger') return { color: '#0f766e', size: 26 };
-  return { color: '#6d6d72', size: 22 };
+  if (/grand slam/i.test(event.level)) return { color: 'var(--lvl-gs)', size: 34 };
+  if (event.group === 'atp') return { color: 'var(--lvl-atp)', size: 30 };
+  if (event.group === 'challenger') return { color: 'var(--lvl-chal)', size: 26 };
+  return { color: 'var(--lvl-itf)', size: 22 };
 }
 
 function levelBadgeClass(event: SwingMapEvent): string {
@@ -553,7 +552,7 @@ export default function SwingsMap({
         addMarker(
           event.latitude,
           event.longitude,
-          `<div class="swing-dot${selected ? ' swing-dot--selected' : ''}" style="--dot:${style.color};width:${size}px;height:${size}px;opacity:${event.dim && !selected ? 0.5 : 1}">${event.week}</div>`,
+          `<div class="swing-dot${selected ? ' swing-dot--selected' : ''}" style="--dot:${style.color};--dot-text:var(--surface);width:${size}px;height:${size}px;opacity:${event.dim && !selected ? 0.5 : 1}">${event.week}</div>`,
           { onClick: () => onSelectRef.current(event.swingIndex), popupHtml: popupHtml(event) }
         );
       } else {
@@ -563,7 +562,7 @@ export default function SwingsMap({
         addMarker(
           event.latitude,
           event.longitude,
-          `<div class="plain-dot" style="--dot:${style.color};width:${size}px;height:${size}px;opacity:${event.dim ? 0.45 : 0.9}"></div>`,
+          `<div class="plain-dot" style="--dot:${style.color};--dot-text:var(--surface);width:${size}px;height:${size}px;opacity:${event.dim ? 0.45 : 0.9}"></div>`,
           { popupHtml: popupHtml(event) }
         );
       }
@@ -600,7 +599,7 @@ export default function SwingsMap({
         addMarker(
           event.latitude,
           event.longitude,
-          `<div class="cand-dot" style="--dot:${levelStyle(event).color}">${levelShortLabel(event.level)}</div>`,
+          `<div class="cand-dot" style="--dot:${levelStyle(event).color}"><span class="cand-surf ${surfaceDotClass(event.surface)}"></span>${levelShortLabel(event.level)}</div>`,
           {
             // Bigger events stay on top.
             zIndex: levelRank(event.level),
