@@ -1,37 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { compareLiveCalendar, monthCoverage, type Calendar, type LiveRow, type StoredEdition } from './live-levels';
+import { compareLiveCalendar, monthCoverage, siteDate, type Calendar, type LiveRow, type StoredEdition } from './live-levels';
 import { calendarPublishedOn, newestCalendarFirst } from './calendar-pdf-discovery';
 
-const edition = (slug: string, city: string, startDate: string, level: string, codes: string[] = []): StoredEdition => ({
+const edition = (slug: string, city: string, startDate: string, level: string, codes: string[] = [], over: Partial<StoredEdition> = {}): StoredEdition => ({
   editionId: `${slug}@${startDate}`,
   slug,
   name: city,
   city,
   startDate,
   level,
+  year: 2027,
+  held: true,
   codes,
+  ...over,
 });
-const row = (id: string, city: string, date: string, level: string): LiveRow => ({ id, city, date, level });
+const row = (id: string, city: string, date: string, level: string, more: Partial<LiveRow> = {}): LiveRow => ({ id, city, date, level, ...more });
+const full = { surface: 'Hard', indoor: 'Outdoor', country: 'India' };
 
 const editions = [
   edition('pune-pune', 'Pune', '2027-02-15', 'Challenger 50', ['7100']),
   edition('pune-2', 'Pune 2', '2027-02-22', 'Challenger 50'),
   edition('cuernavaca', 'Cuernavaca', '2027-02-15', 'Challenger 75', ['6963']),
 ];
-const rows = [
-  row('7100', 'Pune', '2027-02-15', '75'),
-  row('3209', 'Pune', '2027-02-22', '75'),
-  row('6963', 'Morelos', '2027-02-15', '75'),
-];
+const rows = [row('7100', 'Pune', '2027-02-15', '75'), row('3209', 'Pune', '2027-02-22', '75'), row('6963', 'Morelos', '2027-02-15', '75')];
 const run = (over: { rows?: LiveRow[]; editions?: StoredEdition[]; months?: Record<string, number>; today?: string; calendar?: Calendar } = {}) =>
   compareLiveCalendar({ calendar: 'challenger', rows, editions, months: { '2027-02': 3 }, today: '2026-12-27', ...over });
+const kinds = (result: ReturnType<typeof run>) => result.actions.map((a) => [a.kind, a.kind === 'add' ? a.row.city : a.edition.slug]);
+const one = (rows: LiveRow[], stored: StoredEdition[], over: Parameters<typeof run>[0] = {}) =>
+  run({ rows, editions: stored, months: { [rows[0]?.date.slice(0, 7) ?? '2027-02']: rows.length }, ...over });
 
 describe('compareLiveCalendar', () => {
   it('moves both Punes to 75 and follows a code under another place name', () => {
     const result = run();
-    expect(result.changes.map((c) => [c.slug, c.to])).toEqual([
-      ['pune-pune', 'Challenger 75'],
-      ['pune-2', 'Challenger 75'],
+    expect(kinds(result)).toEqual([
+      ['level', 'pune-pune'],
+      ['level', 'pune-2'],
     ]);
     expect(result.findings).toEqual([]);
     expect(result.complete).toBe(true);
@@ -39,92 +42,109 @@ describe('compareLiveCalendar', () => {
 
   it('marks a short month as incomplete and draws no conclusion from what is absent', () => {
     const result = run({ rows: rows.slice(0, 2) });
-    expect(result.complete).toBe(false);
     expect(result.shortMonths).toEqual(['2027-02 (2 of 3)']);
-    expect(result.findings).toEqual([]);
+    expect(kinds(result).filter(([k]) => k === 'cancel')).toEqual([]);
   });
 
   it('is never complete without ATP month counts', () => {
     expect(run({ months: {} }).complete).toBe(false);
   });
 
-  it('reports an event ATP moved by a week as moved, not as missing and dropped', () => {
-    const result = run({ rows: [row('7100', 'Pune', '2027-02-22', '50')], editions: [editions[0]], months: { '2027-02': 1 } });
+  it('moves an event it knows by Id, rather than adding one and cancelling another', () => {
+    const result = one([row('7100', 'Pune', '2027-03-08', '50')], [editions[0]]);
+    expect(result.actions).toMatchObject([{ kind: 'move', to: '2027-03-08' }]);
+  });
+
+  it('will not move an event on a name alone', () => {
+    const result = one([row('1', 'Pune', '2027-02-20', '50')], [edition('pune-pune', 'Pune', '2027-02-15', 'Challenger 50')]);
+    expect(result.actions).toEqual([]);
     expect(result.findings.map((f) => f.kind)).toEqual(['moved']);
   });
 
-  it('allows a Sunday or Wednesday start', () => {
-    const result = run({ rows: [row('7100', 'Pune', '2027-02-17', '50')], editions: [editions[0]], months: { '2027-02': 1 } });
-    expect(result.findings).toEqual([]);
+  it('cancels what is gone from a fully read month, but not before the feed reaches it', () => {
+    const stored = [editions[0], edition('gone', 'Gonetown', '2027-02-15', 'Challenger 50'), edition('later', 'Later', '2027-02-22', 'Challenger 50')];
+    expect(kinds(one([row('7100', 'Pune', '2027-02-15', '50')], stored))).toEqual([['cancel', 'gone']]);
   });
 
-  it('reports a dropped event and a missing one', () => {
-    const result = run({ rows: [rows[0], rows[1], row('3055', 'Soma Bay', '2027-02-15', '50')] });
-    expect(result.findings.map((f) => f.kind).sort()).toEqual(['dropped', 'missing']);
+  it('restores a hidden event ATP lists, preferring a listed one when both fit', () => {
+    const hidden = edition('old', 'Pune', '2027-02-15', 'Challenger 50', ['7100'], { held: false });
+    expect(kinds(one([row('7100', 'Pune', '2027-02-15', '50')], [hidden]))).toEqual([['restore', 'old']]);
+    expect(kinds(one([row('7100', 'Pune', '2027-02-15', '50')], [hidden, editions[0]]))).toEqual([]);
   });
 
-  it('says nothing about finished events, though ATP still lists and counts them', () => {
-    const january = [row('7808', 'Bengaluru', '2027-01-04', '125')];
+  it('adds a new event once it has a category, surface and country', () => {
+    const result = one([row('3055', 'Soma Bay', '2027-02-14', '50', { ...full, country: 'USA', indoor: 'Indoor' })], []);
+    expect(result.actions).toMatchObject([{ kind: 'add', date: '2027-02-15', level: 'Challenger 50', surface: 'Indoor Hard', indoor: true, country: 'United States' }]);
+    expect(one([row('3055', 'Soma Bay', '2027-02-15', '50')], []).findings.map((f) => f.kind)).toEqual(['missing']);
+    expect(one([row('3055', 'Soma Bay', '2027-02-15', '0', full)], []).actions).toEqual([]);
+  });
+
+  it('leaves finished events alone, though ATP still lists and counts them', () => {
+    const january = [row('7808', 'Bengaluru', '2027-01-04', '125', full)];
     const result = run({ rows: [...january, ...rows], months: { '2027-01': 1, '2027-02': 3 }, today: '2027-02-10' });
     expect(result.complete).toBe(true);
-    expect(result.findings).toEqual([]);
+    expect(kinds(result).map(([k]) => k)).toEqual(['level', 'level']);
+  });
+
+  it('does not add a late starter once our earlier date has passed the cutoff', () => {
+    const result = one([row('7581', 'Chengdu', '2027-09-22', '250', full)], [edition('chengdu', 'Chengdu', '2027-09-20', 'ATP 250', ['7581'])], {
+      calendar: 'tour',
+      today: '2027-09-27',
+    });
+    expect(result.actions).toEqual([]);
+  });
+
+  it('judges nothing after the last week the feed lists', () => {
+    const result = one([row('1', 'Alpha', '2027-04-05', '50')], [
+      edition('alpha', 'Alpha', '2027-04-05', 'Challenger 50'),
+      edition('later', 'Later', '2027-04-19', 'Challenger 50'),
+    ]);
+    expect(result.actions).toEqual([]);
   });
 
   it('leaves a level alone when the feed has none', () => {
-    const result = run({ rows: [row('7100', 'Pune', '2027-02-15', '0')], editions: [editions[0]], months: { '2027-02': 1 } });
-    expect(result.changes).toEqual([]);
+    const result = one([row('7100', 'Pune', '2027-02-15', '0')], [editions[0]]);
+    expect(result.actions).toEqual([]);
     expect(result.unknownLevel).toEqual(['Pune 2027-02-15']);
   });
 
-  it('follows a tour level from 250 to 500 and keeps quiet about our qualifying rows', () => {
+  it('follows a tour level and never moves, adds or cancels a Slam', () => {
     const result = run({
       calendar: 'tour',
-      rows: [row('451', 'Doha', '2027-02-15', '500'), row('580', 'Melbourne', '2027-02-17', 'GS')],
+      rows: [row('451', 'Doha', '2027-02-15', '500'), row('580', 'Melbourne', '2027-02-17', 'GS', full)],
       editions: [
         edition('doha', 'Doha', '2027-02-15', 'ATP 250'),
         edition('ao', 'Melbourne', '2027-02-18', 'Grand Slam'),
         edition('ao-q', 'Melbourne', '2027-02-11', 'Grand Slam Qualifying'),
+        edition('rg', 'Paris', '2027-02-16', 'Grand Slam'),
       ],
       months: { '2027-02': 2 },
     });
-    expect(result.changes.map((c) => [c.slug, c.to])).toEqual([['doha', 'ATP 500']]);
-    expect(result.findings).toEqual([]);
+    expect(kinds(result)).toEqual([['level', 'doha']]);
   });
 
-  it('counts team events towards the month without reporting them', () => {
+  it('counts team events towards the month without listing them', () => {
     const result = run({
       calendar: 'tour',
-      rows: [row('9900', 'Perth-Sydney', '2027-01-01', 'UC'), row('339', 'Brisbane', '2027-01-04', '250')],
+      rows: [row('9900', 'Perth-Sydney', '2027-01-01', 'UC', full), row('339', 'Brisbane', '2027-01-04', '250')],
       editions: [edition('brisbane', 'Brisbane', '2027-01-04', 'ATP 250')],
       months: { '2027-01': 2 },
     });
     expect(result.complete).toBe(true);
-    expect(result.findings).toEqual([]);
-  });
-
-  it('does not call a late starter missing once our earlier date has passed the cutoff', () => {
-    const result = run({
-      calendar: 'tour',
-      rows: [row('7581', 'Chengdu', '2027-09-22', '250')],
-      editions: [edition('chengdu', 'Chengdu', '2027-09-20', 'ATP 250', ['7581'])],
-      months: { '2027-09': 1 },
-      today: '2027-09-27',
-    });
-    expect(result.findings).toEqual([]);
-  });
-
-  it('judges nothing after the last week the feed lists', () => {
-    const result = run({
-      rows: [row('1', 'Alpha', '2027-04-05', '50')],
-      editions: [edition('alpha', 'Alpha', '2027-04-05', 'Challenger 50'), edition('later', 'Later', '2027-04-19', 'Challenger 50')],
-      months: { '2027-04': 1 },
-    });
-    expect(result.complete).toBe(true);
-    expect(result.findings).toEqual([]);
+    expect(result.actions).toEqual([]);
   });
 
   it('counts an event once however often it was posted', () => {
     expect(monthCoverage([rows[0], rows[0]], { '2027-02': 2 }).short).toEqual(['2027-02 (1 of 2)']);
+  });
+});
+
+describe('siteDate', () => {
+  it('writes the Monday of the week, except for a midweek 1000 or Slam', () => {
+    expect(siteDate('2027-01-17', 'Grand Slam')).toBe('2027-01-18');
+    expect(siteDate('2027-09-22', 'ATP 250')).toBe('2027-09-20');
+    expect(siteDate('2027-03-03', 'ATP 1000')).toBe('2027-03-03');
+    expect(siteDate('2027-08-12', 'ATP 1000')).toBe('2027-08-12');
   });
 });
 
