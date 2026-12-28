@@ -1,5 +1,6 @@
 import { GetAppLink, RateAppLink } from '@/components/AppStoreLinks';
 import type { Metadata } from 'next';
+import SocialLinks from '@/components/SocialLinks';
 import type { CSSProperties } from 'react';
 import { SITE_NAME } from '@/lib/brand';
 import { shareMetadata } from '@/lib/share-meta';
@@ -41,6 +42,8 @@ export default function SupportPage() {
         Questions, a cut that looks wrong, or an idea for the app? Email{' '}
         <a href="mailto:josh@tenniscuts.com">josh@tenniscuts.com</a> and we&apos;ll get back to you,
         usually within a day.
+        <br />
+        <SocialLinks />
       </p>
 
       <section style={sectionStyle}>

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import SocialLinks from '@/components/SocialLinks';
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -123,6 +124,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         </p>
         <p className="account-box__line">
           <a href="/support">Help &amp; support</a> · <a href="/privacy">Privacy policy</a> · <RateAppLink />
+        </p>
+        <p className="account-box__line">
+          <SocialLinks />
         </p>
         <AccountActions />
         <GetAppLink />
