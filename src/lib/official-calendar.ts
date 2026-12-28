@@ -5,6 +5,8 @@ import { ALL_EDITIONS } from './tournament-data';
 import { TOURNAMENT_ALIASES } from './tournament-aliases';
 import { calendarPublishedOn } from './calendar-pdf-discovery';
 import { ensureLevelConfirmedColumn } from './level-confirmed-column';
+import { ensureLivePins } from './live-pins';
+import { cityKey } from './live-levels';
 
 const ALIAS_TO_CANONICAL = new Map(TOURNAMENT_ALIASES.map((a) => [a.aliasSlug, a.canonicalSlug]));
 
@@ -180,6 +182,22 @@ async function slugForDistinctEvent(
   return candidates[candidates.length - 1];
 }
 
+async function liveEditionFor(row: OfficialCalendarRow, editionYear: number): Promise<string | null> {
+  await ensureLivePins();
+  const { rows } = await pool.query<{ slug: string; city: string; startDate: string; oldDate: string | null }>(
+    `select t.slug, t.city, te.start_date::text as "startDate", te.live_old_date::text as "oldDate"
+     from tournament_editions te join tournaments t on t.id = te.tournament_id
+     where te.year = $1 and te.live_event_id is not null
+       and (abs(te.start_date - $2::date) <= 3 or abs(te.live_old_date - $2::date) <= 3)`,
+    [editionYear, row.startDate]
+  );
+  const place = (v: string) => cityKey(v);
+  const wanted = place(row.city || row.name);
+  const near = (r: { startDate: string; oldDate: string | null }) =>
+    Math.min(daysApart(r.startDate, row.startDate), r.oldDate ? daysApart(r.oldDate, row.startDate) : Infinity);
+  return rows.filter((r) => place(r.city) === wanted).sort((a, b) => near(a) - near(b))[0]?.slug ?? null;
+}
+
 export async function upsertOfficialRow(row: OfficialCalendarRow, requestedYear: number, dryRun: boolean) {
   const editionYear = getAtpEditionYearForStartDate(row.startDate, requestedYear);
   const week = getAtpWeekForSeason(row.startDate, editionYear) ?? row.week;
@@ -196,7 +214,10 @@ export async function upsertOfficialRow(row: OfficialCalendarRow, requestedYear:
     canonical && canonical.edition.year === editionYear && ALIAS_TO_CANONICAL.get(resolvedSlug) == null
       ? canonical.edition.start_date
       : null;
-  const slug = await slugForDistinctEvent(aliasedSlug, row, editionYear, catalogueDate);
+  // An event ATP's website has confirmed, moved, added or cancelled keeps its tournament, even when this
+  // file still has the old date or another name for it. Choosing by date alone would make a second copy.
+  const live = await liveEditionFor(row, editionYear);
+  const slug = live ?? (await slugForDistinctEvent(aliasedSlug, row, editionYear, catalogueDate));
   const isPrimarySlug = slug === aliasedSlug;
   const code = isPrimarySlug ? canonical?.edition.protennislive_code ?? null : null;
   const sourceUrl = code ? `${row.sourcePdfUrl} | https://www.protennislive.com/posting/${editionYear}/${code}/` : row.sourcePdfUrl;
@@ -231,7 +252,7 @@ export async function upsertOfficialRow(row: OfficialCalendarRow, requestedYear:
      returning id`,
     // A second same-season event keeps its own calendar name ("Bogotá (Los
     // Lagartos)", "Soma Bay") rather than the catalogue name of the first.
-    [slug, isPrimarySlug ? name : row.name, city, country, isPrimarySlug && !canonical && aliasedSlug !== resolvedSlug]
+    [slug, isPrimarySlug ? name : row.name, city, country, Boolean(live) || (isPrimarySlug && !canonical && aliasedSlug !== resolvedSlug)]
   );
 
   // RETURNING (xmax = 0) distinguishes a fresh INSERT (xmax = 0) from an

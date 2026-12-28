@@ -146,16 +146,21 @@ Pune 2027 went from two 50s to two 75s while every calendar PDF still said 50. S
   calendars and posts what it saw to `agent-ops.yml` `confirm-levels`, with ATP's event count per month.
   WebFetch only: scripts get a 403, do not work around it. The tool will not quote the raw JSON, so the
   routine asks for a table twice and keeps only rows where both reads agree.
-- `src/lib/live-levels.ts` does the comparing. **Levels fix themselves** and are stamped
-  (`level_confirmed_on`) so no PDF published on or before that day can change them back.
-- **Moved dates (over 3 days), dropped events and missing events are only reported.** Nothing is created,
-  hidden or moved. A month read short draws no conclusion about what is absent.
-- `agent-ops.yml` sends the Telegram once per new problem. `live-calendar-watchdog.yml` (16:00 UTC) warns
-  if either calendar has had no complete read for over two days, and lists what is still open on Mondays.
-- Add a missing event through `data/calendar-rows/` and `import-calendar-rows.yml`. Name a second event
-  in the same city with a number ("Soma Bay 1") so it does not merge into its neighbour.
-- Limits: the Challenger feed runs about three months ahead, and nothing here can see a change ATP has not
-  published.
+- `src/lib/live-levels.ts` decides, `live-actions.ts` carries it out. **It is autonomous: ATP's website
+  is the first source**, and nothing waits for a person.
+  - Levels apply at once. Adding, moving, cancelling and restoring need a second complete read on a later
+    day. An unusually large batch waits three days, then applies.
+  - Cancelling sets `not_held` (hidden, never deleted). A listed event that is hidden is restored, even if
+    a PDF marked it cancelled.
+  - A move needs the event's feed Id or code, not just its name. Grand Slams are never added, moved or
+    cancelled. A month read short draws no conclusion about what is absent.
+- **`live_*` columns win over every other writer.** A database trigger (`src/lib/live-pins.ts`) puts them
+  back on any update, so PDF imports, sweeps and repair routes cannot undo a live decision. That includes a
+  hand fix: to override one, clear the `live_*` column in the same statement.
+- `agent-ops.yml` sends the Telegram after acting. `live-calendar-watchdog.yml` (16:00 UTC) warns if either
+  calendar has had no complete read for over two days, and lists what could not be applied on Mondays.
+- Limits: the Challenger feed runs about three months ahead, it has no cancelled flag (an event just
+  disappears), and nothing here can see a change ATP has not published.
 
 ## The daily cloud routine (between the boss and you)
 

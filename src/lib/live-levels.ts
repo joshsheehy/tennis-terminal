@@ -1,10 +1,13 @@
-// ATP's live calendar against ours. A Challenger's category can change after the calendar PDF is printed
-// (Pune 2027 went from two 50s to two 75s while every PDF still said 50), and the live calendar has it first.
+// ATP's website is the first source for the calendar. A Challenger's category can change after the PDF is
+// printed (Pune 2027 went from two 50s to two 75s while every PDF still said 50), and so can dates and
+// whether an event happens at all.
 //
 // The live feeds refuse scripts (403), so a daily cloud routine reads them and posts what it saw to
 // /api/confirm-live-levels (through agent-ops.yml). Everything decided from those rows is decided here.
-// Only levels are ever changed. Moved dates, dropped events and missing events are reported: nothing is
-// created, hidden or moved.
+// Levels apply at once. Adding, moving, cancelling and restoring wait for a second complete read on a later
+// day (see live-check-store.ts). Cancelling hides an event; nothing is ever deleted.
+
+import { getAtpEditionYearForStartDate } from './atp-week';
 
 export type Calendar = 'challenger' | 'tour';
 export const CALENDARS: Calendar[] = ['challenger', 'tour'];
@@ -15,17 +18,22 @@ export const LIVE_LEVELS: Record<Calendar, Record<string, string>> = {
   tour: { 250: 'ATP 250', 500: 'ATP 500', 1000: 'ATP 1000', GS: 'Grand Slam' },
 };
 
-/** More changes than this in one read is far likelier a misread than real news. */
-export const MAX_LEVEL_CHANGES = 8;
-/** A finished event keeps the level it was played at. */
+/** A finished event keeps the level and date it was played with. */
 export const PAST_DAYS = 6;
 /** Sunday, Tuesday and Wednesday starts are normal against our Monday dates. */
 export const DATE_TOLERANCE_DAYS = 3;
 const TEAM_EVENTS = ['UC', 'LVR'];
-const NAME_MATCH_DAYS = 6;
-const CODE_MATCH_DAYS = 90;
 
-export type LiveRow = { id: string; city: string; date: string; level: string };
+export type LiveRow = {
+  id: string;
+  city: string;
+  date: string;
+  level: string;
+  surface?: string;
+  indoor?: string;
+  country?: string;
+  name?: string;
+};
 export type StoredEdition = {
   editionId: string;
   slug: string;
@@ -33,16 +41,25 @@ export type StoredEdition = {
   city: string;
   startDate: string;
   level: string;
+  year: number;
+  held: boolean;
+  /** The live feed Id this edition was last matched to. */
+  liveId?: string | null;
   /** ProTennisLive codes this tournament has used in any season; the live feed's Id is the same number. */
   codes: string[];
 };
-export type Finding = {
-  key: string;
-  kind: 'missing' | 'moved' | 'dropped';
-  text: string;
-};
 
-const key = (value: string) =>
+export type Action = { key: string; text: string } & (
+  | { kind: 'level'; edition: StoredEdition; row: LiveRow; to: string }
+  | { kind: 'move'; edition: StoredEdition; row: LiveRow; to: string }
+  | { kind: 'cancel'; edition: StoredEdition }
+  | { kind: 'restore'; edition: StoredEdition; row: LiveRow }
+  | { kind: 'add'; row: LiveRow; date: string; level: string; surface: string; indoor: boolean; country: string }
+);
+/** Something ATP shows that cannot be applied yet. */
+export type Finding = { key: string; kind: 'missing' | 'moved'; text: string };
+
+export const cityKey = (value: string) =>
   value
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
@@ -53,6 +70,35 @@ const key = (value: string) =>
 const days = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
 const addDays = (date: string, n: number) => new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
 const month = (date: string) => date.slice(0, 7);
+
+/** ATP's first day of play as we write it: the Monday of the week, except a 1000 or Slam that starts midweek. */
+export function siteDate(atpDate: string, level: string) {
+  const day = new Date(`${atpDate}T00:00:00Z`).getUTCDay();
+  if (day === 0) return addDays(atpDate, 1);
+  if ((day === 2 || day === 3) && level !== 'ATP 1000' && level !== 'Grand Slam') return addDays(atpDate, 1 - day);
+  return atpDate;
+}
+
+const COUNTRY_NAMES: Record<string, string> = {
+  usa: 'United States',
+  'u.s.a.': 'United States',
+  'united states of america': 'United States',
+  'united kingdom': 'Great Britain',
+  uk: 'Great Britain',
+  england: 'Great Britain',
+  korea: 'South Korea',
+  'republic of korea': 'South Korea',
+  czechia: 'Czech Republic',
+};
+export const siteCountry = (value: string) => COUNTRY_NAMES[value.trim().toLowerCase()] ?? value.trim();
+
+/** Surface as the site stores it, or null when the row does not say. */
+export function siteSurface(row: LiveRow) {
+  const indoor = /^i/i.test(row.indoor ?? '');
+  const surface = /clay/i.test(row.surface ?? '') ? 'Clay' : /grass/i.test(row.surface ?? '') ? 'Grass' : /hard/i.test(row.surface ?? '') ? 'Hard' : null;
+  if (!surface) return null;
+  return { surface: surface === 'Hard' && indoor ? 'Indoor Hard' : surface, indoor };
+}
 
 /** Months where fewer events were read than ATP says the month holds, and the months read in full. */
 export function monthCoverage(rows: LiveRow[], months: Record<string, number>) {
@@ -86,75 +132,102 @@ export function compareLiveCalendar(input: {
   // The feed stops part way through the season. A month it has just opened can match its own count while
   // holding only the first week, so nothing after the last row is judged absent.
   const lastListed = input.rows.reduce((last, r) => (r.date > last ? r.date : last), '');
+  const complete = coverage.short.length === 0 && coverage.complete.length > 0;
 
-  const matched: Array<{ row: LiveRow; edition: StoredEdition }> = [];
-  const used = new Set<string>();
-  const unmatched: LiveRow[] = [];
+  const byStamp = (row: LiveRow, e: StoredEdition) => e.liveId === row.id;
   const byCode = (row: LiveRow, e: StoredEdition) => e.codes.includes(row.id);
   const byName = (row: LiveRow, e: StoredEdition) => {
-    const city = key(row.city);
-    return city.length > 2 && [e.city, e.name].some((v) => key(v).startsWith(city) || (key(v).length > 3 && city.startsWith(key(v))));
+    const city = cityKey(row.city);
+    return city.length > 2 && [e.city, e.name].some((v) => cityKey(v).startsWith(city) || (cityKey(v).length > 3 && city.startsWith(cityKey(v))));
   };
 
-  // Code matches first, so a name fallback can never take an edition a code points at. A code can follow an
-  // event that moved by weeks; a city name cannot (Soma Bay has two events a week apart).
-  const afterCode: LiveRow[] = [];
-  for (const [test, reach, source, rest] of [
-    [byCode, CODE_MATCH_DAYS, rows, afterCode],
-    [byName, NAME_MATCH_DAYS, afterCode, unmatched],
-  ] as const) {
-    for (const row of source) {
-      const [best] = editions
-        .filter((e) => !used.has(e.editionId) && !e.level.includes('Qualifying') && days(e.startDate, row.date) <= reach && test(row, e))
-        .sort((a, b) => days(a.startDate, row.date) - days(b.startDate, row.date));
-      if (!best) {
-        rest.push(row);
-        continue;
+  // Listed events before hidden ones, then the surest identity first, so a name can never take an edition an
+  // Id points at. An Id can follow an event that moved by months; a city name cannot (Soma Bay has two events
+  // a week apart).
+  const matched: Array<{ row: LiveRow; edition: StoredEdition; sure: boolean }> = [];
+  const used = new Set<string>();
+  let unmatched = rows;
+  for (const held of [true, false]) {
+    for (const [test, reach, sure] of [
+      [byStamp, 200, true],
+      [byCode, 90, true],
+      [byName, 6, false],
+    ] as const) {
+      const rest: LiveRow[] = [];
+      for (const row of unmatched) {
+        const [best] = editions
+          .filter((e) => e.held === held && !used.has(e.editionId) && !e.level.includes('Qualifying'))
+          .filter((e) => days(e.startDate, row.date) <= reach && test(row, e))
+          .sort((a, b) => days(a.startDate, row.date) - days(b.startDate, row.date));
+        if (!best) {
+          rest.push(row);
+          continue;
+        }
+        used.add(best.editionId);
+        matched.push({ row, edition: best, sure });
       }
-      used.add(best.editionId);
-      matched.push({ row, edition: best });
+      unmatched = rest;
     }
   }
 
-  // The feed prints 0 for a category it has not set.
-  const known = matched.filter(({ row }) => current(row) && levels[row.level]);
-  const changes = known
-    .filter(({ row, edition }) => edition.level !== levels[row.level])
-    .map(({ row, edition }) => ({ editionId: edition.editionId, slug: edition.slug, startDate: edition.startDate, from: edition.level, to: levels[row.level] }));
-
+  const actions: Action[] = [];
   const findings: Finding[] = [];
+  const label = (e: StoredEdition) => `${e.name}, ${e.startDate}`;
+
+  for (const { row, edition, sure } of matched.filter((m) => current(m.row))) {
+    // The feed prints 0 for a category it has not set.
+    const level = levels[row.level];
+    if (!edition.held) {
+      actions.push({ kind: 'restore', edition, row, key: `${calendar}|restore|${edition.slug}|${edition.startDate}`, text: `Back on the site: ${label(edition)}` });
+      continue;
+    }
+    if (level && level !== edition.level) {
+      actions.push({
+        kind: 'level',
+        edition,
+        row,
+        to: level,
+        key: `${calendar}|level|${edition.slug}|${level}`,
+        text: `Level changed: ${label(edition)}, ${edition.level} → ${level}`,
+      });
+    }
+    const to = siteDate(row.date, level ?? edition.level);
+    if (days(row.date, edition.startDate) <= DATE_TOLERANCE_DAYS || days(to, edition.startDate) === 0) continue;
+    // A name alone is not enough to move an event, a Slam is never moved on its own, nor is one moved into
+    // another season.
+    if (!sure || level === 'Grand Slam' || getAtpEditionYearForStartDate(to, edition.year) !== edition.year) {
+      findings.push({ key: `${calendar}|moved|${edition.slug}|${row.date}`, kind: 'moved', text: `Date differs: ${label(edition)} here, ${row.date} at ATP` });
+      continue;
+    }
+    actions.push({ kind: 'move', edition, row, to, key: `${calendar}|move|${edition.slug}|${to}`, text: `Moved: ${edition.name}, ${edition.startDate} → ${to}` });
+  }
+
   for (const row of unmatched.filter(current)) {
-    findings.push({
-      key: `${calendar}|missing|${row.id}|${month(row.date)}`,
-      kind: 'missing',
-      text: `Not on the site: ${row.city}, ${row.date}, ${levels[row.level] ?? 'no category yet'}`,
-    });
+    const level = levels[row.level];
+    const surface = siteSurface(row);
+    const key = `${calendar}|add|${row.id}|${month(row.date)}`;
+    const what = `${row.city}, ${row.date}, ${level ?? 'no category yet'}`;
+    // A category, surface and country are all needed before an event goes on the site.
+    if (!level || level === 'Grand Slam' || !surface || !row.country?.trim()) {
+      findings.push({ key: `${calendar}|missing|${row.id}|${month(row.date)}`, kind: 'missing', text: `On ATP's calendar, not yet on the site: ${what}` });
+      continue;
+    }
+    actions.push({ kind: 'add', row, level, ...surface, country: siteCountry(row.country), date: siteDate(row.date, level), key, text: `Added: ${what}` });
   }
-  for (const { row, edition } of matched.filter((m) => current(m.row))) {
-    if (days(row.date, edition.startDate) <= DATE_TOLERANCE_DAYS) continue;
-    findings.push({
-      key: `${calendar}|moved|${edition.slug}|${row.date}`,
-      kind: 'moved',
-      text: `Date differs: ${edition.name} is ${edition.startDate} here, ${row.date} at ATP`,
-    });
-  }
+
   // Absence only means something for a month read in full. Qualifying weeks are our own rows, not ATP's.
   for (const e of editions) {
-    if (used.has(e.editionId) || e.startDate < today || e.startDate > lastListed || e.level.includes('Qualifying')) continue;
-    if (!coverage.complete.includes(month(e.startDate))) continue;
-    findings.push({
-      key: `${calendar}|dropped|${e.slug}|${e.startDate}`,
-      kind: 'dropped',
-      text: `No longer on ATP's calendar (cancelled?): ${e.name}, ${e.startDate}`,
-    });
+    if (!e.held || used.has(e.editionId) || e.level.includes('Qualifying') || e.level === 'Grand Slam') continue;
+    if (e.startDate <= today || e.startDate > lastListed || !coverage.complete.includes(month(e.startDate))) continue;
+    actions.push({ kind: 'cancel', edition: e, key: `${calendar}|cancel|${e.slug}|${e.startDate}`, text: `Cancelled, no longer on ATP's calendar: ${label(e)}` });
   }
 
   return {
-    confirmed: known,
-    changes,
+    confirmed: matched.filter(({ row, edition }) => current(row) && edition.held),
+    actions,
     findings,
     shortMonths: coverage.short,
-    complete: coverage.short.length === 0 && coverage.complete.length > 0,
+    complete,
     unknownLevel: matched.filter(({ row }) => current(row) && !levels[row.level]).map(({ row }) => `${row.city} ${row.date}`),
   };
 }
