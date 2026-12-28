@@ -723,6 +723,7 @@ export default function SwingsView({
               className={`filter-chip${surfaces?.has(s) ? ' filter-chip--on' : ''}`}
               onClick={() => toggleSurface(s)}
             >
+              <span className={`surface-dot surface-dot--${s.toLowerCase()} chip-surf`} aria-hidden="true" />
               {s}
             </button>
           ))}

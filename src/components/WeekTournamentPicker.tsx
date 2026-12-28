@@ -580,6 +580,7 @@ export default function WeekTournamentPicker({
             onClick={() => toggleSurface(surface)}
             className={`chip${chipSurfaces.has(surface) ? ' chip--on' : ''}`}
           >
+            <span className={`surface-dot surface-dot--${surface.toLowerCase()} chip-surf`} aria-hidden="true" />
             {surface}
           </button>
         ))}

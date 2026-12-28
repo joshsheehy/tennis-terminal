@@ -600,7 +600,7 @@ export default function SwingsMap({
         addMarker(
           event.latitude,
           event.longitude,
-          `<div class="cand-dot" style="--dot:${levelStyle(event).color}"><span class="cand-surf ${surfaceDotClass(event.surface)}"></span>${levelShortLabel(event.level)}</div>`,
+          `<div class="cand-dot" style="--dot:${levelStyle(event).color}">${levelShortLabel(event.level)}<span class="cand-surf ${surfaceDotClass(event.surface)}"></span></div>`,
           {
             // Bigger events stay on top.
             zIndex: levelRank(event.level),

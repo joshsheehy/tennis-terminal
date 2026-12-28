@@ -621,6 +621,11 @@ td {
 .surface-dot--hard  { background: var(--surf-hard); }
 .surface-dot--clay  { background: var(--surf-clay); }
 .surface-dot--grass { background: var(--surf-grass); }
+/* The same dot on the Clay/Hard/Grass filters teaches what the colors mean.
+   A lit filter is green, so its dot gets a white ring. */
+.chip-surf { display: inline-block; margin-right: 6px; vertical-align: 1px; }
+.chip--on .chip-surf,
+.filter-chip--on .chip-surf { box-shadow: 0 0 0 1.5px #ffffff; }
 
 .t-lvl {
   font-size: 12px;
