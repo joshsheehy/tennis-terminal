@@ -9,6 +9,7 @@ import type { PlayerEntry } from '@/lib/players';
 import { rankSummary } from '@/components/swings/PlayerProfile';
 import NotifyPrompt from './NotifyPrompt';
 import s from './Partners.module.css';
+import { levelInkClass } from '@/lib/level-ink';
 
 const LOGIN = '/login?next=/partners';
 
@@ -472,7 +473,7 @@ function PlayerSheet({ board, userId, busy, act, onClose }: {
         return (
           <section key={t.id} className={s.cuts}>
             <h3 className={s.cutsName}>{t.name}</h3>
-            {event && <p className={s.muted}>{event.level} · {closes(event)}</p>}
+            {event && <p className={s.muted}><span className={levelInkClass(event.level)}>{event.level}</span> · {closes(event)}</p>}
             {t.qualifying ? (
               <>
                 <p className={s.verdict}>
@@ -565,7 +566,7 @@ function PostSheet({ board, busy, onClose, onPost }: { board: Board; busy: boole
                     <button key={e.id} type="button" aria-pressed={on} className={`${s.choice} ${on ? s.choiceOn : ''}`}
                       onClick={() => setPicked(on ? picked.filter((id) => id !== e.id) : [...picked, e.id])}>
                       <span>{e.name}</span>
-                      <small>{e.level} · {closes(e)}</small>
+                      <small><span className={levelInkClass(e.level)}>{e.level}</span> · {closes(e)}</small>
                     </button>
                   );
                 })}

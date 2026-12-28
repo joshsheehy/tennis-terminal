@@ -37,15 +37,15 @@
   --brand-ring:          rgba(60, 176, 67, 0.4);
 
   /* Level accents (badges on schedule rows) */
-  --lvl-gs:              #5b2168;
-  --lvl-gs-bg:           rgba(91, 33, 104, 0.1);
+  --lvl-gs:              #c02a6c;
+  --lvl-gs-bg:           rgba(192, 42, 108, 0.1);
   --lvl-atp:             #6d3fc4;
   --lvl-atp-bg:          rgba(109, 63, 196, 0.1);
   --lvl-ch:              #b45309;
   --lvl-ch-bg:           rgba(180, 83, 9, 0.1);
-  --lvl-chal:            #bd3a7f;
-  --lvl-itf:             #64748b;
-  --lvl-itf-bg:          rgba(100, 116, 139, 0.1);
+  --lvl-chal:            #9a6a00;
+  --lvl-itf:             #6d6d72;
+  --lvl-itf-bg:          rgba(109, 109, 114, 0.1);
 
   /* Surface dots */
   --surf-hard:           #3b82f6;
@@ -108,15 +108,15 @@
   --brand-soft:          rgba(63, 143, 87, 0.18);
   --brand-ring:          rgba(63, 143, 87, 0.45);
 
-  --lvl-gs:              #d59ae6;
-  --lvl-gs-bg:           rgba(213, 154, 230, 0.14);
-  --lvl-atp:             #b9a0f3;
-  --lvl-atp-bg:          rgba(185, 160, 243, 0.13);
+  --lvl-gs:              #ff8fbe;
+  --lvl-gs-bg:           rgba(255, 143, 190, 0.14);
+  --lvl-atp:             #b79cff;
+  --lvl-atp-bg:          rgba(183, 156, 255, 0.13);
   --lvl-ch:              #e5a13d;
   --lvl-ch-bg:           rgba(217, 158, 57, 0.13);
-  --lvl-chal:            #f08cbc;
-  --lvl-itf:             #a3b1c6;
-  --lvl-itf-bg:          rgba(163, 177, 198, 0.14);
+  --lvl-chal:            #f7cc60;
+  --lvl-itf:             #b0b0b8;
+  --lvl-itf-bg:          rgba(176, 176, 184, 0.14);
 
   --surf-hard:           #60a5fa;
   --surf-clay:           #e8734a;
@@ -166,15 +166,15 @@
     --brand-soft:          rgba(63, 143, 87, 0.18);
     --brand-ring:          rgba(63, 143, 87, 0.45);
 
-    --lvl-gs:              #d59ae6;
-    --lvl-gs-bg:           rgba(213, 154, 230, 0.14);
-    --lvl-atp:             #b9a0f3;
-    --lvl-atp-bg:          rgba(185, 160, 243, 0.13);
+    --lvl-gs:              #ff8fbe;
+    --lvl-gs-bg:           rgba(255, 143, 190, 0.14);
+    --lvl-atp:             #b79cff;
+    --lvl-atp-bg:          rgba(183, 156, 255, 0.13);
     --lvl-ch:              #e5a13d;
     --lvl-ch-bg:           rgba(217, 158, 57, 0.13);
-    --lvl-chal:            #f08cbc;
-    --lvl-itf:             #a3b1c6;
-    --lvl-itf-bg:          rgba(163, 177, 198, 0.14);
+    --lvl-chal:            #f7cc60;
+    --lvl-itf:             #b0b0b8;
+    --lvl-itf-bg:          rgba(176, 176, 184, 0.14);
 
     --surf-hard:           #60a5fa;
     --surf-clay:           #e8734a;
@@ -636,6 +636,10 @@ td {
 .t-lvl--gs  { color: var(--lvl-gs); }
 .t-lvl--atp { color: var(--lvl-atp); }
 .t-lvl--ch  { color: var(--lvl-chal); }
+.lvl-ink { color: var(--lvl-itf); font-weight: 600; }
+.lvl-ink--gs  { color: var(--lvl-gs); }
+.lvl-ink--atp { color: var(--lvl-atp); }
+.lvl-ink--ch  { color: var(--lvl-chal); }
 .t-surf {
   display: inline-flex;
   align-items: center;

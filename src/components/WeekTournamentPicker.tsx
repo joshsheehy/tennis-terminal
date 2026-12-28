@@ -85,7 +85,7 @@ function isGrandSlamLevel(level: string): boolean {
   return level.toLowerCase().includes('grand slam');
 }
 
-// Level reads as coloured text (ATP blue, Challenger teal, Slam purple, ITF grey).
+// Level reads as coloured text (ATP purple, Challenger gold, Slam rose, ITF grey).
 function levelTextClass(level: string): string {
   if (isGrandSlamLevel(level)) return 't-lvl t-lvl--gs';
   const cat = getLevelCategory(level);

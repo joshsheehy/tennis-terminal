@@ -33,6 +33,7 @@ import {
 import type { MapEvent } from './SwingsMap';
 // Owned here so both the Builder (/) and Swings (/swings) routes get the styles.
 import '../../app/swings/swings.css';
+import { levelInkClass } from '@/lib/level-ink';
 
 // The map is nothing without its tiles, which are not kept on the phone, and
 // its code may not be there either. A note in its place.
@@ -1190,7 +1191,7 @@ function BuilderPanel({
               </button>
             </span>
             <span className="cand-meta">
-              {c.event.city} · {c.event.level} · {c.event.surface}
+              {c.event.city} · <span className={levelInkClass(c.event.level)}>{c.event.level}</span> · {c.event.surface}
               {c.distanceKm != null && ` · ${formatDistance(c.distanceKm, imperial)}`}
               {hasAnchor && !c.sameSurface && ' · surface change'}
             </span>
@@ -1927,7 +1928,7 @@ function TournamentInfoCard({
         <h3 className="tinfo-name">{event.name}</h3>
         <p className="tinfo-meta">
           {event.city}
-          {event.country ? `, ${event.country}` : ''} · {event.level} · {event.surface}
+          {event.country ? `, ${event.country}` : ''} · <span className={levelInkClass(event.level)}>{event.level}</span> · {event.surface}
         </p>
         {drawChoices.length > 1 && (
         <div className="cut-trend__tabs tinfo-tabs" role="tablist" aria-label="Draw">

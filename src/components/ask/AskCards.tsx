@@ -3,6 +3,7 @@
 import { useState, type CSSProperties } from 'react';
 import styles from './AskCards.module.css';
 import { IconArrowUpRight, IconChevron } from './AskIcons';
+import { levelInkClass } from '@/lib/level-ink';
 
 // Cards drawn straight from the data the tools return, so numbers are never retyped by the AI and a table is always a
 // table. The AI adds a few sentences of what matters on top.
@@ -248,7 +249,7 @@ function EventRow({ e, byDeadline, compact, filter }: { e: EntryRow; byDeadline:
       </div>
       <div className={styles.eventMeta}>
         <span>
-          {e.level.replace('Challenger', 'CH')} · {e.surface}
+          <span className={levelInkClass(e.level)}>{e.level.replace('Challenger', 'CH')}</span> · {e.surface}
         </span>
         {e.calendar !== 'published' ? <em className={styles.tag}>date from last year</em> : null}
         {dl ? (
