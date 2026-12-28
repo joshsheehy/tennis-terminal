@@ -154,6 +154,10 @@ Pune 2027 went from two 50s to two 75s while every calendar PDF still said 50. S
     a PDF marked it cancelled.
   - A move needs the event's feed Id or code, not just its name. Grand Slams are never added, moved or
     cancelled. A month read short draws no conclusion about what is absent.
+- A PDF event the website shows within 28 days on another date is moved, not added twice. An event that has
+  already started is never moved.
+- The pins lapse if the check stops: after 3 days without a complete read, a PDF published after the last
+  one may correct them.
 - **`live_*` columns win over every other writer.** A database trigger (`src/lib/live-pins.ts`) puts them
   back on any update, so PDF imports, sweeps and repair routes cannot undo a live decision. That includes a
   hand fix: to override one, clear the `live_*` column in the same statement.

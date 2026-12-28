@@ -23,6 +23,8 @@ export const PAST_DAYS = 6;
 /** Sunday, Tuesday and Wednesday starts are normal against our Monday dates. */
 export const DATE_TOLERANCE_DAYS = 3;
 const TEAM_EVENTS = ['UC', 'LVR'];
+/** How far a PDF's date can be from ATP's for the two to still be the same event in the same city. */
+const SHIFT_DAYS = 28;
 
 export type LiveRow = {
   id: string;
@@ -200,7 +202,7 @@ export function compareLiveCalendar(input: {
     if (days(row.date, edition.startDate) <= DATE_TOLERANCE_DAYS || days(to, edition.startDate) === 0) continue;
     // A name alone is not enough to move an event, a Slam is never moved on its own, nor is one moved into
     // another season.
-    if (!sure || level === 'Grand Slam' || getAtpEditionYearForStartDate(to, edition.year) !== edition.year) {
+    if (!sure || edition.startDate < today || level === 'Grand Slam' || getAtpEditionYearForStartDate(to, edition.year) !== edition.year) {
       findings.push({ key: `${calendar}|moved|${edition.slug}|${row.date}`, kind: 'moved', text: `Date differs: ${label(edition)} here, ${row.date} at ATP` });
       continue;
     }
@@ -215,6 +217,24 @@ export function compareLiveCalendar(input: {
     // A category, surface and country are all needed before an event goes on the site.
     if (!level || level === 'Grand Slam' || !surface || !row.country?.trim()) {
       findings.push({ key: `${calendar}|missing|${row.id}|${month(row.date)}`, kind: 'missing', text: `On ATP's calendar, not yet on the site: ${what}` });
+      continue;
+    }
+    // A PDF can list an event months before the website does, on another date. Adding it again would leave
+    // two, so a listed event in the same city that nothing else claims is taken to be this one.
+    const shifted = editions.filter(
+      (e) => e.held && !e.liveId && !used.has(e.editionId) && !e.level.includes('Qualifying') && days(e.startDate, row.date) <= SHIFT_DAYS && byName(row, e)
+    );
+    if (shifted.length) {
+      for (const e of shifted) used.add(e.editionId);
+      const [e] = shifted;
+      const to = siteDate(row.date, level);
+      // Only once the website has been read past the old date is it certain there is no event left there.
+      const covered = e.startDate <= lastListed && coverage.complete.includes(month(e.startDate));
+      if (shifted.length === 1 && covered && e.startDate >= today && getAtpEditionYearForStartDate(to, e.year) === e.year) {
+        actions.push({ kind: 'move', edition: e, row, to, key: `${calendar}|move|${e.slug}|${to}`, text: `Moved: ${e.name}, ${e.startDate} → ${to}` });
+      } else {
+        findings.push({ key: `${calendar}|missing|${row.id}|${month(row.date)}`, kind: 'missing', text: `Held back, may be ${label(e)} on a new date: ${what}` });
+      }
       continue;
     }
     actions.push({ kind: 'add', row, level, ...surface, country: siteCountry(row.country), date: siteDate(row.date, level), key, text: `Added: ${what}` });

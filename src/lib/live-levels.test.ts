@@ -134,6 +134,23 @@ describe('compareLiveCalendar', () => {
     expect(result.actions).toEqual([]);
   });
 
+  it('moves a PDF event the website shows a week later, instead of adding a second one', () => {
+    const stored = [edition('alpha', 'Alpha', '2027-02-08', 'Challenger 50'), editions[0]];
+    const result = one([row('1', 'Alpha', '2027-02-15', '50', full), row('7100', 'Pune', '2027-02-15', '50')], stored);
+    expect(result.actions).toMatchObject([{ kind: 'move', to: '2027-02-15' }]);
+  });
+
+  it('holds back an add while the old date of a likely match is still unread', () => {
+    const result = one([row('1', 'Alpha', '2027-02-15', '50', full)], [edition('alpha', 'Alpha', '2027-03-08', 'Challenger 50')]);
+    expect(result.actions).toEqual([]);
+    expect(result.findings.map((f) => f.kind)).toEqual(['missing']);
+  });
+
+  it('does not move an event that has already started', () => {
+    const result = one([row('7100', 'Pune', '2027-03-08', '50')], [editions[0]], { today: '2027-02-20' });
+    expect(result.actions).toEqual([]);
+  });
+
   it('counts an event once however often it was posted', () => {
     expect(monthCoverage([rows[0], rows[0]], { '2027-02': 2 }).short).toEqual(['2027-02 (1 of 2)']);
   });

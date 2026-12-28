@@ -6,6 +6,7 @@ import { TOURNAMENT_ALIASES } from './tournament-aliases';
 import { calendarPublishedOn } from './calendar-pdf-discovery';
 import { ensureLevelConfirmedColumn } from './level-confirmed-column';
 import { ensureLivePins } from './live-pins';
+import { ensureLiveCheckTables } from './live-check-store';
 import { cityKey } from './live-levels';
 
 const ALIAS_TO_CANONICAL = new Map(TOURNAMENT_ALIASES.map((a) => [a.aliasSlug, a.canonicalSlug]));
@@ -198,6 +199,23 @@ async function liveEditionFor(row: OfficialCalendarRow, editionYear: number): Pr
   return rows.filter((r) => place(r.city) === wanted).sort((a, b) => near(a) - near(b))[0]?.slug ?? null;
 }
 
+/** How long the live calendar check can be silent before a newer PDF may correct what it pinned. */
+export const LIVE_STALE_DAYS = 3;
+
+// ATP's website outranks the PDF only while it is being read. If the daily check stops, a PDF published
+// after the last complete read is the newer word; an older one still is not.
+export async function livePinsAreStale(sourcePdfUrl: string): Promise<boolean> {
+  const published = calendarPublishedOn(sourcePdfUrl);
+  if (!published) return false;
+  await ensureLiveCheckTables();
+  const { rows } = await pool.query<{ stale: boolean | null }>(
+    `select max(run_at)::date < current_date - $2::int and $1::date > max(run_at)::date as stale
+     from live_calendar_runs where calendar = 'challenger' and complete`,
+    [published, LIVE_STALE_DAYS]
+  );
+  return rows[0]?.stale === true;
+}
+
 export async function upsertOfficialRow(row: OfficialCalendarRow, requestedYear: number, dryRun: boolean) {
   const editionYear = getAtpEditionYearForStartDate(row.startDate, requestedYear);
   const week = getAtpWeekForSeason(row.startDate, editionYear) ?? row.week;
@@ -227,6 +245,7 @@ export async function upsertOfficialRow(row: OfficialCalendarRow, requestedYear:
   if (dryRun) return result;
 
   await ensureLevelConfirmedColumn();
+  const stale = await livePinsAreStale(row.sourcePdfUrl);
 
   const tournamentResult = await pool.query<{ id: string }>(
     `insert into tournaments (slug, name, city, country, updated_at)
@@ -305,9 +324,13 @@ export async function upsertOfficialRow(row: OfficialCalendarRow, requestedYear:
          else excluded.source_url
        end,
        status = 'held',
+       live_level = case when $10 then null else tournament_editions.live_level end,
+       live_start_date = case when $10 then null else tournament_editions.live_start_date end,
+       live_week = case when $10 then null else tournament_editions.live_week end,
+       live_status = case when $10 then null else tournament_editions.live_status end,
        updated_at = now()
      returning (xmax = 0) as inserted`,
-    [tournamentResult.rows[0].id, editionYear, week, row.startDate, row.level, row.surface, row.indoor, sourceUrl, calendarPublishedOn(row.sourcePdfUrl)]
+    [tournamentResult.rows[0].id, editionYear, week, row.startDate, row.level, row.surface, row.indoor, sourceUrl, calendarPublishedOn(row.sourcePdfUrl), stale]
   );
 
   return { ...result, isNew: editionResult.rows[0]?.inserted ?? false };
