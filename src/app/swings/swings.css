@@ -127,7 +127,7 @@
   border: 2px solid var(--dot, #6d6d72);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
-/* The popup's level tag matches its dot (and the Cuts tab): Challenger gold. */
+/* The popup's level tag matches its dot (and the Cuts tab): Challenger purple. */
 .swing-popup .badge-level--ch {
   color: var(--lvl-chal);
   background: color-mix(in srgb, var(--lvl-chal) 12%, transparent);
