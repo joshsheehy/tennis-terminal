@@ -77,7 +77,8 @@ export function levelRank(level: string): number {
 
 /**
  * The level in a few characters, for a map dot. ATP events go by their number
- * (250); Challengers take a C (C100).
+ * (250), and so do Challengers (100): the dot's color tells them apart, and
+ * the numbers never overlap.
  */
 export function levelShortLabel(level: string): string {
   const l = level.trim().toLowerCase();
@@ -87,7 +88,7 @@ export function levelShortLabel(level: string): string {
   if (itf) return `M${itf[1]}`;
   if (l.startsWith('itf')) return 'ITF';
   const points = l.match(/(atp|challenger)\s*(\d+)/);
-  if (points) return points[1] === 'challenger' ? `C${points[2]}` : points[2];
+  if (points) return points[2];
   return l.startsWith('challenger') ? 'CH' : 'ATP';
 }
 
