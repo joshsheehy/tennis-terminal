@@ -37,15 +37,15 @@
   --brand-ring:          rgba(60, 176, 67, 0.4);
 
   /* Level accents (badges on schedule rows) */
-  --lvl-gs:              #7c3aed;
-  --lvl-gs-bg:           rgba(124, 58, 237, 0.1);
-  --lvl-atp:             #2563eb;
-  --lvl-atp-bg:          rgba(37, 99, 235, 0.1);
+  --lvl-gs:              #a8326f;
+  --lvl-gs-bg:           rgba(168, 50, 111, 0.1);
+  --lvl-atp:             #1f2a44;
+  --lvl-atp-bg:          rgba(31, 42, 68, 0.1);
   --lvl-ch:              #b45309;
   --lvl-ch-bg:           rgba(180, 83, 9, 0.1);
-  --lvl-chal:            #0f766e;
-  --lvl-itf:             #9d3f72;
-  --lvl-itf-bg:          rgba(157, 63, 114, 0.1);
+  --lvl-chal:            #7040c0;
+  --lvl-itf:             #8a6108;
+  --lvl-itf-bg:          rgba(138, 97, 8, 0.1);
 
   /* Surface dots */
   --surf-hard:           #3b82f6;
@@ -108,15 +108,15 @@
   --brand-soft:          rgba(63, 143, 87, 0.18);
   --brand-ring:          rgba(63, 143, 87, 0.45);
 
-  --lvl-gs:              #b195f5;
-  --lvl-gs-bg:           rgba(167, 139, 250, 0.14);
-  --lvl-atp:             #7aa5f8;
-  --lvl-atp-bg:          rgba(96, 165, 250, 0.13);
+  --lvl-gs:              #e88cbb;
+  --lvl-gs-bg:           rgba(232, 140, 187, 0.14);
+  --lvl-atp:             #c5cee3;
+  --lvl-atp-bg:          rgba(197, 206, 227, 0.13);
   --lvl-ch:              #e5a13d;
   --lvl-ch-bg:           rgba(217, 158, 57, 0.13);
-  --lvl-chal:            #4db6ac;
-  --lvl-itf:             #d98cb5;
-  --lvl-itf-bg:          rgba(217, 140, 181, 0.14);
+  --lvl-chal:            #b9a0f3;
+  --lvl-itf:             #d9ae52;
+  --lvl-itf-bg:          rgba(217, 174, 82, 0.14);
 
   --surf-hard:           #60a5fa;
   --surf-clay:           #e8734a;
@@ -166,15 +166,15 @@
     --brand-soft:          rgba(63, 143, 87, 0.18);
     --brand-ring:          rgba(63, 143, 87, 0.45);
 
-    --lvl-gs:              #b195f5;
-    --lvl-gs-bg:           rgba(167, 139, 250, 0.14);
-    --lvl-atp:             #7aa5f8;
-    --lvl-atp-bg:          rgba(96, 165, 250, 0.13);
+    --lvl-gs:              #e88cbb;
+    --lvl-gs-bg:           rgba(232, 140, 187, 0.14);
+    --lvl-atp:             #c5cee3;
+    --lvl-atp-bg:          rgba(197, 206, 227, 0.13);
     --lvl-ch:              #e5a13d;
     --lvl-ch-bg:           rgba(217, 158, 57, 0.13);
-    --lvl-chal:            #4db6ac;
-    --lvl-itf:             #d98cb5;
-    --lvl-itf-bg:          rgba(217, 140, 181, 0.14);
+    --lvl-chal:            #b9a0f3;
+    --lvl-itf:             #d9ae52;
+    --lvl-itf-bg:          rgba(217, 174, 82, 0.14);
 
     --surf-hard:           #60a5fa;
     --surf-clay:           #e8734a;

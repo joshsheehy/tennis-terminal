@@ -23,14 +23,14 @@ const ROUTE_LAYER_SOLID = 'swing-routes-solid';
 const ROUTE_LAYER_DASHED = 'swing-routes-dashed';
 
 // Marker color/size by event level, in the same colors the Cuts tab uses
-// (Grand Slam purple, ATP blue, Challenger teal, ITF plum). The dots sit on map
-// tiles with a white ring and white text, so the light-theme values are used in
-// both themes.
+// (Grand Slam raspberry, ATP navy, Challenger violet, ITF bronze). Blue,
+// orange-red and green are left for surfaces. Map dots are white pills in both
+// themes, so the light-theme values are used.
 function levelStyle(event: SwingMapEvent): { color: string; size: number } {
-  if (/grand slam/i.test(event.level)) return { color: '#7c3aed', size: 34 };
-  if (event.group === 'atp') return { color: '#2563eb', size: 30 };
-  if (event.group === 'challenger') return { color: '#0f766e', size: 26 };
-  return { color: '#9d3f72', size: 22 };
+  if (/grand slam/i.test(event.level)) return { color: '#a8326f', size: 34 };
+  if (event.group === 'atp') return { color: '#1f2a44', size: 30 };
+  if (event.group === 'challenger') return { color: '#7040c0', size: 26 };
+  return { color: '#8a6108', size: 22 };
 }
 
 function levelBadgeClass(event: SwingMapEvent): string {
@@ -600,7 +600,7 @@ export default function SwingsMap({
         addMarker(
           event.latitude,
           event.longitude,
-          `<div class="cand-dot" style="--dot:${levelStyle(event).color}">${levelShortLabel(event.level)}</div>`,
+          `<div class="cand-dot" style="--dot:${levelStyle(event).color}"><span class="cand-surf ${surfaceDotClass(event.surface)}"></span>${levelShortLabel(event.level)}</div>`,
           {
             // Bigger events stay on top.
             zIndex: levelRank(event.level),
