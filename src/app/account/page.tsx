@@ -125,9 +125,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <p className="account-box__line">
           <a href="/support">Help &amp; support</a> · <a href="/privacy">Privacy policy</a> · <RateAppLink />
         </p>
-        <p className="account-box__line">
-          <SocialLinks />
-        </p>
+        <SocialLinks />
         <AccountActions />
         <GetAppLink />
       </section>
