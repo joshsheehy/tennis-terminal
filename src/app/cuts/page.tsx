@@ -62,7 +62,6 @@ export default async function CutsPage({
       <p className="page-footnote">
         Questions, comments, or just want to talk?{' '}
         <a href="mailto:josh@tenniscuts.com">josh@tenniscuts.com</a>
-        <br />
         <SocialLinks />
       </p>
     </main>

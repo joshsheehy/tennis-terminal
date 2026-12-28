@@ -42,7 +42,6 @@ export default function SupportPage() {
         Questions, a cut that looks wrong, or an idea for the app? Email{' '}
         <a href="mailto:josh@tenniscuts.com">josh@tenniscuts.com</a> and we&apos;ll get back to you,
         usually within a day.
-        <br />
         <SocialLinks />
       </p>
 
