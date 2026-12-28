@@ -8,6 +8,7 @@ import {
   DISTINCT_EVENT_MIN_DAYS,
   normalizeSurface,
   upsertOfficialRow,
+  livePinsAreStale,
   COUNTRY_BY_ATP_CODE,
   type OfficialCalendarRow,
 } from '@/lib/official-calendar';
@@ -106,6 +107,7 @@ export async function POST(request: NextRequest) {
   if ((body as { cancelled?: unknown }).cancelled === true) {
     const hidden: Array<{ slug: string; year: number; startDate: string }> = [];
     const notFound: Array<{ name: string; startDate: string }> = [];
+    const release = (await livePinsAreStale(sourcePdfUrl)) ? ', live_status = null' : '';
     for (const raw of rows) {
       const { row } = validateRow(raw);
       if (!row) continue;
@@ -134,7 +136,7 @@ export async function POST(request: NextRequest) {
       const result = await pool.query<{ slug: string; year: number }>(
         apply
           ? `update tournament_editions te
-             set status = 'not_held', updated_at = now()
+             set status = 'not_held', updated_at = now()${release}
              from tournaments t
              where te.tournament_id = t.id and ${match}
              returning t.slug, te.year`
