@@ -221,6 +221,17 @@ export function renderDigest(
   return { subject, html, text };
 }
 
+// Sent when the signup form is used with an address that is already on the list. Changes are made through the link.
+export function renderManageLink(origin: string, token: string): RenderedEmail {
+  const url = managePrefsUrl(origin, token);
+  const line = 'Someone entered this address on the TennisCuts alerts form. It is already on the list, so nothing has changed.';
+  return {
+    subject: 'Your TennisCuts alert settings',
+    html: `<!doctype html><html lang="en"><body style="margin:0;font-family:system-ui,sans-serif;color:#111;padding:24px 16px">${brandHeaderHtml(origin)}<p style="font-size:14px;line-height:1.5">${line}</p><p style="font-size:14px"><a href="${url}">Change or restart your alerts</a></p><p style="color:#999;font-size:12px">If that was not you, ignore this email.</p></body></html>`,
+    text: `${line}\n\nChange or restart your alerts: ${url}\n\nIf that was not you, ignore this email.\n\nTennisCuts`,
+  };
+}
+
 // One-time confirmation email sent the moment someone signs up. No action is
 // required from them (single opt-in) — it just tells them they're subscribed,
 // what they'll get, and how to change or stop it.

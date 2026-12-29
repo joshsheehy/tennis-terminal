@@ -53,6 +53,8 @@ export async function runAsk(opts: {
   streamTurn: StreamTurn;
   onEvent: (e: AskEvent) => void;
   maxRounds?: number;
+  /** Each model call's own usage, as soon as it is billed, so a run that ends early still gets counted. */
+  onUsage?: (u: AskUsage) => void;
   /** owner (default) has the saved profile tools; public does not. */
   audience?: Audience;
 }): Promise<void> {
@@ -71,6 +73,12 @@ export async function runAsk(opts: {
     usage.output += message.usage?.output_tokens ?? 0;
     usage.cacheRead += message.usage?.cache_read_input_tokens ?? 0;
     usage.cacheWrite += message.usage?.cache_creation_input_tokens ?? 0;
+    opts.onUsage?.({
+      input: message.usage?.input_tokens ?? 0,
+      output: message.usage?.output_tokens ?? 0,
+      cacheRead: message.usage?.cache_read_input_tokens ?? 0,
+      cacheWrite: message.usage?.cache_creation_input_tokens ?? 0,
+    });
 
     const stop = String(message.stop_reason);
     if (stop === 'refusal') {

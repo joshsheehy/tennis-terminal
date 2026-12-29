@@ -106,6 +106,20 @@ const monthOf = (day: string) => day.slice(0, 7);
 
 const DAY_MS = 86_400_000;
 
+// Questions being answered right now. Their tokens are not counted yet, so each one holds a share of the cap.
+const running = new Map<string, number>();
+const RESERVED_PER_RUN = 30_000;
+const reserved = () => [...running.values()].reduce((a, b) => a + b, 0) * RESERVED_PER_RUN;
+
+export function startRun(who: string): () => void {
+  running.set(who, (running.get(who) ?? 0) + 1);
+  return () => {
+    const left = (running.get(who) ?? 1) - 1;
+    if (left > 0) running.set(who, left);
+    else running.delete(who);
+  };
+}
+
 /** null = allowed, otherwise the reason to say no. */
 export function limitReason(who: string, now = Date.now(), audience: Audience = 'owner'): string | null {
   if (hits.size > 2000) {
@@ -116,11 +130,12 @@ export function limitReason(who: string, now = Date.now(), audience: Audience = 
   const recent = lastDay.filter((t) => now - t < 3_600_000);
   if (recent.length >= (audience === 'public' ? publicPerHour() : perHour())) return 'That is a lot of questions in an hour. Try again in a bit.';
   if (audience === 'public' && lastDay.length >= publicPerDay()) return "You've reached today's question limit. It resets tomorrow.";
+  if (audience === 'public' && running.has(who)) return 'Still answering your last question. Try again in a moment.';
   const d = loadDays();
   const day = today();
-  if ((d[day] ?? 0) >= dailyTokens()) return "Today's usage limit is reached. It resets tomorrow.";
+  if ((d[day] ?? 0) + reserved() >= dailyTokens()) return "Today's usage limit is reached. It resets tomorrow.";
   const month = Object.entries(d).filter(([k]) => monthOf(k) === monthOf(day)).reduce((sum, [, v]) => sum + v, 0);
-  if (month >= monthlyTokens()) return "This month's usage limit is reached. It resets next month, or the limit can be raised on purpose.";
+  if (month + reserved() >= monthlyTokens()) return "This month's usage limit is reached. It resets next month, or the limit can be raised on purpose.";
   return null;
 }
 
@@ -142,5 +157,6 @@ export function setTokenDays(stored: Record<string, number>): void {
 
 export function resetLimits(): void {
   hits.clear();
+  running.clear();
   days = {};
 }

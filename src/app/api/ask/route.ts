@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { accountsActive, checkAccess, limitReason, recordQuestion, recordTokens } from '@/lib/ask/access';
+import { accountsActive, checkAccess, limitReason, recordQuestion, startRun, recordTokens } from '@/lib/ask/access';
 import { claudeStreamTurn, friendlyClaudeError } from '@/lib/ask/claude';
 import { runAsk, type AskEvent, type AskUsage } from '@/lib/ask/engine';
 import { logAsk } from '@/lib/ask/log';
@@ -38,15 +38,17 @@ export async function POST(request: NextRequest) {
     console.error('[ask] usage check failed:', error);
     return NextResponse.json({ ok: false, error: 'Could not check the usage limit. Try again shortly.' }, { status: 503 });
   }
-  const limited = limitReason(access.who, Date.now(), access.audience);
-  if (limited) return NextResponse.json({ ok: false, error: limited }, { status: 429 });
-
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success || parsed.data.messages[parsed.data.messages.length - 1].role !== 'user') {
     return NextResponse.json({ ok: false, error: 'Send the conversation, ending with a question.' }, { status: 400 });
   }
+  // Nothing may be awaited between this check and startRun, or parallel requests all pass it.
+  const limited = limitReason(access.who, Date.now(), access.audience);
+  if (limited) return NextResponse.json({ ok: false, error: limited }, { status: 429 });
+
   const history = parsed.data.messages;
   recordQuestion(access.who);
+  const endRun = startRun(access.who);
 
   const mock = process.env.ASK_MOCK === '1';
   const started = Date.now();
@@ -59,16 +61,28 @@ export async function POST(request: NextRequest) {
 
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (e: AskEvent) => controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
+      // The reader may have gone. The run carries on so that what it costs is still counted.
+      const send = (e: AskEvent) => {
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
+        } catch {
+          /* disconnected */
+        }
+      };
+      let spent = 0;
       try {
         await runAsk({
           system: buildSystemPrompt(new Date().toISOString().slice(0, 10), access.audience),
           audience: access.audience,
           history,
           streamTurn: mock ? mockStreamTurn() : claudeStreamTurn(),
+          onUsage: (u) => {
+            spent += u.input + u.output + u.cacheWrite;
+            usage = { input: usage.input + u.input, output: usage.output + u.output, cacheRead: usage.cacheRead + u.cacheRead, cacheWrite: usage.cacheWrite + u.cacheWrite };
+          },
           onEvent: (e) => {
             if (e.type === 'text') answer += e.text;
-            if (e.type === 'done') ({ usage, rounds, tools } = e);
+            if (e.type === 'done') ({ rounds, tools } = e);
             if (e.type === 'error') failure = e.message;
             send(e);
           },
@@ -78,8 +92,8 @@ export async function POST(request: NextRequest) {
         console.error('[ask] failed:', failure);
         send({ type: 'error', message: friendlyClaudeError(error, access.audience) });
       } finally {
-        const spent = usage.input + usage.output + usage.cacheWrite;
         recordTokens(access.who, spent);
+        endRun();
         await persistUsage(spent).catch((e) => console.error('[ask] could not store usage:', e));
         logAsk({
           at: new Date().toISOString(),
@@ -93,7 +107,11 @@ export async function POST(request: NextRequest) {
           ...(failure ? { error: failure } : {}),
           ...(mock ? { mock: true } : {}),
         });
-        controller.close();
+        try {
+          controller.close();
+        } catch {
+          /* already closed by the disconnect */
+        }
       }
     },
   });
