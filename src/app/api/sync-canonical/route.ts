@@ -1,4 +1,4 @@
-import { AVAILABLE_SEASONS, CURRENT_SEASON } from '@/lib/seasons';
+import { AVAILABLE_SEASONS } from '@/lib/seasons';
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { pool } from '@/lib/db';
@@ -9,6 +9,9 @@ import { LEVEL_HISTORY } from '@/lib/level-history';
 import { FIRST_SEASONS } from '@/lib/first-season';
 import { CANCELLED_EDITIONS } from '@/lib/cancelled-editions';
 import { ATP_WEEK_SQL, EDITION_IN_ITS_SEASON_SQL } from '@/lib/atp-week';
+
+// The season tournament-data.ts is the authority for; its weeks come from there, not from the date rule.
+const CATALOGUE_SEASON = 2026;
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -81,7 +84,7 @@ export async function GET() {
   // Recompute week for every non-current season from its stored start_dates,
   // with the same ATP season rule the importers use (src/lib/atp-week.ts).
   const weekFixResults = await Promise.all(
-    AVAILABLE_SEASONS.filter((y) => y !== CURRENT_SEASON).map((year) =>
+    AVAILABLE_SEASONS.filter((y) => y !== CATALOGUE_SEASON).map((year) =>
       pool.query<{ count: string }>(
         `update tournament_editions te
          set week = ${ATP_WEEK_SQL('te.start_date', 'te.year')},

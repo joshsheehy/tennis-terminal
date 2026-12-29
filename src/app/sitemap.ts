@@ -24,10 +24,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority,
   }));
 
-  // One URL per tournament for this season and next: the page's canonical is
+  // One URL per tournament for last season, this one and next: the page's canonical is
   // /tournaments/<slug> whatever ?year= is viewed, so no year param here.
   try {
     const seasons = await Promise.all([
+      getScheduleForYear(CURRENT_SEASON - 1).catch(() => []),
       getScheduleForYear(CURRENT_SEASON),
       getScheduleForYear(CURRENT_SEASON + 1).catch(() => []),
     ]);
