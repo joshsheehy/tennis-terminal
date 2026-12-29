@@ -7,7 +7,7 @@ import { test, expect } from '@playwright/test';
 // moved the week-grouped calendar there.
 test.describe('tournament pill filters', () => {
   test('switching a level pill off keeps the week dropdowns and filters rows', async ({ page }) => {
-    await page.goto('/cuts');
+    await page.goto('/cuts?year=2026');
 
     const weeks = page.locator('details[data-week-key]');
     await expect(weeks.first()).toBeVisible();

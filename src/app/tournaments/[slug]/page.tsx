@@ -666,7 +666,7 @@ export default async function TournamentDetailPage({
 
       {itfReference.length > 0 && (
         <div style={{ marginTop: 28 }}>
-          <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 4px', color: 'var(--text-strong)' }}>Last year&apos;s cut (reference)</h2>
+          <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 4px', color: 'var(--text-strong)' }}>{itfReference[0].edition.year} cut (reference)</h2>
           <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 12px', lineHeight: 1.5 }}>
             ITF events have no fixed tournament code, so this is the nearest prior-year
             {' '}{current.city} {current.level.replace(/^ITF\s*/, '')} by week — a guide to your entry chances, not the same draw.

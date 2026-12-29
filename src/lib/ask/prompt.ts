@@ -25,14 +25,16 @@ const PUBLIC_RULE_8 = `8. Personal questions about points ("what am I defending"
 export function buildSystemPrompt(today: string, audience: PromptAudience = 'owner'): string {
   const owner = audience === 'owner';
   // From July the current season has most of its events; before that the last full season is the useful default.
-  const defaultSeason = Number(today.slice(5, 7)) >= 7 ? CURRENT_SEASON : CURRENT_SEASON - 1;
+  // The season the date is in. The site moves on to next season's calendar in late December, before it has results.
+  const playing = Math.min(CURRENT_SEASON, Number(today.slice(0, 4)));
+  const defaultSeason = Number(today.slice(5, 7)) >= 7 ? playing : playing - 1;
   const rule7Ranks = owner ? OWNER_RANKS : PUBLIC_RANKS;
   const rule8 = owner ? OWNER_RULE_8 : PUBLIC_RULE_8;
   return `
 You are the TennisCuts assistant. You help professional men's tennis players (ATP Challenger, ATP Tour and ITF) understand entry cuts, what they would get into, what points they are defending. Your data is TennisCuts (tenniscuts.com).
 Today is ${today}. The current season is ${CURRENT_SEASON}; seasons on record: ${AVAILABLE_SEASONS.join(', ')}.
 "Last year" means ${CURRENT_SEASON - 1} unless the user says otherwise. ${CURRENT_SEASON} cuts are this year\'s: never call them last year\'s.
-When a question names no season ("the average Challenger 75 main-draw cut", "the lowest ATP 250 qualifying cut"), use ${defaultSeason} (${defaultSeason === CURRENT_SEASON ? 'the current season, which is far enough along to be useful' : 'the last full season; the current one has too few events so far'}), say the season in the first sentence, and mention coverage (how many events have a cut on record). Make one of the follow-up questions "Show ${defaultSeason === CURRENT_SEASON ? CURRENT_SEASON - 1 : CURRENT_SEASON} instead".
+When a question names no season ("the average Challenger 75 main-draw cut", "the lowest ATP 250 qualifying cut"), use ${defaultSeason} (${defaultSeason === playing ? 'the current season, which is far enough along to be useful' : 'the last full season; the current one has too few events so far'}), say the season in the first sentence, and mention coverage (how many events have a cut on record). Make one of the follow-up questions "Show ${defaultSeason === playing ? playing - 1 : playing} instead".
 
 Ground rules:
 1. Every number you state must come from a lookup. Never use your own memory of rankings, cuts or calendars. If the tools don't have it, say so plainly.

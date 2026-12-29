@@ -98,7 +98,7 @@ try {
   await page.evaluate(() => navigator.serviceWorker.ready);
   check(await until(async () => (await savedAhead()) > 0), 'first launch saves pages ahead');
   check(await has('tc-pages', '/cuts'), 'Cuts is saved without being opened');
-  check(await has('tc-pages', '/tournaments/soon-challenger?year=2027'), 'an upcoming tournament is saved without being opened');
+  check(await has('tc-pages', '/tournaments/soon-challenger'), 'an upcoming tournament is saved without being opened');
   check((await bar().count()) === 0, 'no offline bar while online');
 
   // 2. Sign in and save a tournament.
@@ -110,8 +110,8 @@ try {
   await page.waitForURL(/\/account/);
   check(await until(() => has('tc-private', '/account')), 'Saved is stored after signing in');
   await page.goto(`${BASE}/tournaments/mine-open`);
-  await page.getByRole('button', { name: /^Save 2026/ }).click();
-  await page.getByRole('button', { name: /^Saved 2026/ }).waitFor();
+  await page.getByRole('button', { name: /^Save 2027/ }).click();
+  await page.getByRole('button', { name: /^Saved 2027/ }).waitFor();
   check(
     await until(async () =>
       page.evaluate(async () => {

@@ -2,7 +2,7 @@
 // Bump CURRENT_SEASON (and extend AVAILABLE_SEASONS) once each January —
 // previously these values were hardcoded in four separate files.
 
-export const CURRENT_SEASON = 2026;
+export const CURRENT_SEASON = 2027;
 
 // 2027 is listed ahead of the January bump so next season's calendar is
 // visible the moment the nightly sync imports it. (It used to be here because

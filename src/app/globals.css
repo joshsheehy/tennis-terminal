@@ -1317,7 +1317,6 @@ td {
   color: var(--text-secondary);
   font-weight: 550;
   text-align: right;
-  white-space: nowrap;
 }
 .rules-card li .rules-what { color: var(--text-muted); }
 
@@ -2012,3 +2011,7 @@ html.in-app .partners-title { display: none; }
   text-align: center;
   text-decoration: none;
 }
+
+/* A long email address must wrap, not push its switch (or the page) off the screen. */
+.alerts-group { min-width: 0; }
+.alerts-group .check-option { min-width: 0; overflow-wrap: anywhere; }
