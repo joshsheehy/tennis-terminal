@@ -133,6 +133,38 @@ export async function upsertSubscriber(
   return result.rows[0];
 }
 
+// The public form's insert: an address already on the list is left exactly as it is, because the form cannot tell
+// whether the person typing it owns it. Returns null in that case.
+export async function addSubscriber(
+  rawEmail: string,
+  categories: Category[],
+  includeDoubles: boolean,
+  reminderHours: number[] = [24]
+): Promise<Subscriber | null> {
+  await ensureSubscriberTables();
+  const result = await pool.query<Subscriber>(
+    `
+    insert into alert_subscribers (email, categories, include_doubles, reminder_hours)
+    values ($1, $2, $3, $4)
+    on conflict (email) do nothing
+    returning id, email, active, categories, include_doubles, reminder_hours, unsubscribe_token
+    `,
+    [rawEmail.trim().toLowerCase(), categories, includeDoubles, normalizeReminderHours(reminderHours)]
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function getSubscriberByEmail(rawEmail: string): Promise<Subscriber | null> {
+  await ensureSubscriberTables();
+  const result = await pool.query<Subscriber>(
+    `select id, email, active, categories, include_doubles, reminder_hours, unsubscribe_token
+       from alert_subscribers
+      where email = $1`,
+    [rawEmail.trim().toLowerCase()]
+  );
+  return result.rows[0] ?? null;
+}
+
 export async function listActiveSubscribers(): Promise<Subscriber[]> {
   await ensureSubscriberTables();
   const result = await pool.query<Subscriber>(
