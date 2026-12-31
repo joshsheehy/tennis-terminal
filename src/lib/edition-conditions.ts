@@ -172,9 +172,7 @@ export async function climateTargets(weeks: number): Promise<ClimateTarget[]> {
      left join edition_conditions ec on ec.edition_id = te.id
      where te.status = 'held'
        and t.latitude is not null and t.longitude is not null
-       and case when $8::int is null
-                then te.start_date between current_date - 7 and current_date + ($1::int * 7)
-                else te.year = $8::int and te.start_date < current_date end
+       and te.start_date between current_date - 7 and current_date + ($1::int * 7)
        and ${ROLLOUT_FILTER.replaceAll('$ROLLOUT', '$2')}
        and ec.climate_updated_at is null
      order by te.start_date, t.name`,
@@ -198,9 +196,7 @@ export async function editionsMissingCoordinates(weeks: number): Promise<string[
      join tournaments t on t.id = te.tournament_id
      where te.status = 'held'
        and (t.latitude is null or t.longitude is null)
-       and case when $8::int is null
-                then te.start_date between current_date - 7 and current_date + ($1::int * 7)
-                else te.year = $8::int and te.start_date < current_date end
+       and te.start_date between current_date - 7 and current_date + ($1::int * 7)
      order by te.start_date, t.name`,
     [weeks]
   );
