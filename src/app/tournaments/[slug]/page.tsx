@@ -393,7 +393,12 @@ function CutoffTable({
           cutDisplay = (
             <>
               <span className="cut-value">{rankText(direct ?? afterAlt)}</span>
-              {showAfter && <div className="cut-sub cut-sub--after-alt">{rankText(afterAlt)} after alts</div>}
+              {showAfter && (
+                <div className="cut-sub cut-sub--after-alt">
+                  {/* A Slam's figure is ATP's "after withdrawals", not a count of alternates. */}
+                  {rankText(afterAlt)} {isGS ? 'after withdrawals' : 'after alts'}
+                </div>
+              )}
             </>
           );
         } else {
