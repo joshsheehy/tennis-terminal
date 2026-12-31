@@ -107,6 +107,9 @@ export function parseItfCalendarItem(
   // it used to be kept by both (2026 week 52 AND 2027 week 1), so every opener showed up twice, and
   // counting it as 2027 "week 1" put it in the same week as the 4 Jan events. Each week stays its own:
   // 28 Dec 2026 is 2026 week 52, 4 Jan 2027 is 2027 week 1.
+  // ITF keeps a called-off event in its list and marks the name, "M25 Oslo (Postponed)". It is not played
+  // that week, so it is left out and the stale sweep hides the row.
+  if (/\((postponed|cancell?ed)\)/i.test(name)) return { reason: 'postponed or cancelled', raw };
   const startYear = Number(start_date.slice(0, 4));
   if (startYear !== seasonYear) {
     return { reason: `start date ${start_date} outside season ${seasonYear}`, raw };

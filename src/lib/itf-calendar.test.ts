@@ -153,3 +153,12 @@ describe('buildItfCalendarUrl', () => {
     expect(url).toContain('skip=100');
   });
 });
+
+describe('called-off ITF events', () => {
+  it('leaves out an event ITF marks as postponed or cancelled', () => {
+    for (const tournamentName of ['M25 Oslo (Postponed)', 'M15 Antalya (Cancelled)']) {
+      const result = parseItfCalendarItem({ tournamentName, startDate: '2027-01-04' }, 2027);
+      expect(isParseFailure(result)).toBe(true);
+    }
+  });
+});
