@@ -155,6 +155,51 @@ export async function climateTargets(weeks: number): Promise<ClimateTarget[]> {
   return result.rows;
 }
 
+/**
+ * The furthest ahead weather can be filled. It averages the same week in past
+ * seasons, so last year's week must already be over (Open-Meteo rejects future
+ * dates): two weeks short of a full year leaves room for its few days' delay.
+ */
+export const CLIMATE_MAX_WEEKS = 50;
+
+/** Upcoming editions the weather sync can never fill because their venue has no coordinates. */
+export async function editionsMissingCoordinates(weeks: number): Promise<string[]> {
+  const result = await pool.query<{ label: string }>(
+    `select te.start_date::text || ' ' || t.name as label
+     from tournament_editions te
+     join tournaments t on t.id = te.tournament_id
+     where te.status = 'held'
+       and (t.latitude is null or t.longitude is null)
+       and te.start_date between current_date - 7 and current_date + ($1::int * 7)
+     order by te.start_date, t.name`,
+    [weeks]
+  );
+  return result.rows.map((row) => row.label);
+}
+
+export type ConditionsCoverage = { group: string; editions: number; weather: number; elevation: number; ball: number };
+
+/** How many of a season's held editions have each part of the Conditions block. */
+export async function conditionsCoverage(year: number): Promise<ConditionsCoverage[]> {
+  await ensureConditionsTable();
+  const result = await pool.query<ConditionsCoverage>(
+    `select case when te.level ilike 'Challenger%' then 'Challenger'
+                 when te.level ilike 'ATP%' then 'ATP'
+                 when te.level ilike 'Grand Slam%' then 'Grand Slam'
+                 else 'ITF and other' end as "group",
+            count(*)::int as editions,
+            count(ec.temp_high_c)::int as weather,
+            count(ec.elevation_m)::int as elevation,
+            count(ec.ball)::int as ball
+     from tournament_editions te
+     left join edition_conditions ec on ec.edition_id = te.id
+     where te.status = 'held' and te.year = $1
+     group by 1 order by 1`,
+    [year]
+  );
+  return result.rows;
+}
+
 const OPEN_METEO_UA = { 'User-Agent': 'TennisCuts conditions sync (tenniscuts.com)' };
 
 async function openMeteo<T>(url: string): Promise<T> {
@@ -232,10 +277,12 @@ const SHEET_REFRESH_DAYS = 7;
  * detail sheet hasn't been read, was read without a ball and is due a re-read,
  * or hasn't started yet and is due its scheduled re-read (see SOON_DAYS).
  * Never-read sheets go first. `recheck` re-reads every incomplete sheet now.
+ * `missingCode` names the due editions no code is known for: their sheet can't
+ * be found until one is added to ptl-code-overrides.ts.
  * The code comes from the same places /ds uses (catalogue, stored posting
  * URLs, ptl-code-overrides.ts).
  */
-export async function sheetTargets(weeks: number, limit: number, recheck = false): Promise<SheetTarget[]> {
+export async function sheetTargets(weeks: number, limit: number, recheck = false): Promise<{ targets: SheetTarget[]; missingCode: string[] }> {
   await ensureConditionsTable();
   const editions = await pool.query<{ editionId: string; slug: string; name: string; startDate: string; year: number; level: string; sourceUrl: string | null }>(
     `select te.id as "editionId", t.slug, t.name, te.start_date::text as "startDate", te.year, te.level, te.source_url as "sourceUrl"
@@ -255,7 +302,7 @@ export async function sheetTargets(weeks: number, limit: number, recheck = false
     [weeks, SHEET_RECHECK_DAYS, recheck, CONDITIONS_THROUGH, SHEET_REFRESH_DAYS, SOON_DAYS, SOON_REFRESH_DAYS]
   );
   const eligible = editions.rows.filter((row) => levelGetsDetailSheet(row.level));
-  if (eligible.length === 0) return [];
+  if (eligible.length === 0) return { targets: [], missingCode: [] };
 
   // Any season's stored posting URL carries the tournament's code.
   const urls = await pool.query<{ slug: string; url: string | null }>(
@@ -276,13 +323,17 @@ export async function sheetTargets(weeks: number, limit: number, recheck = false
   }
 
   const targets: SheetTarget[] = [];
+  const missingCode: string[] = [];
   for (const row of eligible) {
     const code = resolveTournamentPtlCode(row.slug, [row.sourceUrl, ...(urlsBySlug.get(row.slug) ?? [])]) ?? overrideCodeFor(row.slug);
-    if (!code) continue;
+    if (!code) {
+      missingCode.push(`${row.startDate} ${row.name}`);
+      continue;
+    }
+    if (targets.length >= limit) continue;
     targets.push({ editionId: row.editionId, name: row.name, startDate: row.startDate, url: detailSheetUrl(code, row.year) });
-    if (targets.length >= limit) break;
   }
-  return targets;
+  return { targets, missingCode };
 }
 
 export async function saveSheet(editionId: string, sheet: SheetConditions, url: string | null): Promise<void> {

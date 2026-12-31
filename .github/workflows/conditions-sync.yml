@@ -1,7 +1,9 @@
 name: Conditions sync (weather, elevation, ball)
 
 # Fills the Conditions block on the Builder's info card for upcoming events.
-# Both endpoints cover the next WEEKS weeks, across season boundaries.
+# Weather and elevation are filled once per event, CLIMATE_WEEKS ahead (the most
+# the API allows). Sheets are only posted weeks before an event, so those are
+# looked for WEEKS ahead. Each run logs the events it can't fill and why.
 #
 # 1. Weather + elevation: /api/conditions/climate asks Open-Meteo from Railway,
 #    time-budgeted, so this step just repeats the call while hasMore is true.
@@ -24,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       weeks:
-        description: 'How many weeks ahead to fill'
+        description: 'How many weeks ahead to look for detail sheets'
         required: false
         default: '8'
       sheets:
@@ -46,11 +48,12 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       APP_URL: ${{ secrets.APP_URL }}
       ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
       WEEKS: ${{ inputs.weeks || '8' }}
+      CLIMATE_WEEKS: '50'
       SHEETS: ${{ inputs.sheets || '20' }}
       RECHECK: ${{ inputs.recheck == 'true' && '1' || '0' }}
     steps:
@@ -60,11 +63,12 @@ jobs:
           base="${APP_URL%/}"; [[ "$base" == http* ]] || base="https://$base"
           for i in $(seq 1 30); do
             res=$(curl --fail-with-body -sS --max-time 90 -X POST -H "X-Admin-Secret: $ADMIN_SECRET" \
-              "$base/api/conditions/climate?weeks=$WEEKS&budgetMs=40000")
+              "$base/api/conditions/climate?weeks=$CLIMATE_WEEKS&budgetMs=40000")
             echo "$res" | jq -c '{saved, remaining, hasMore, failed}'
             [ "$(echo "$res" | jq -r '.hasMore')" = "true" ] || break
             sleep 20
           done
+          echo "$res" | jq -r '"No coordinates: \(.missingCoordinates | length)", .missingCoordinates[]'
 
       - name: Ball (detail sheets, fetched from this runner)
         run: |
@@ -74,6 +78,8 @@ jobs:
           targets=$(curl --fail-with-body -sS --max-time 60 -H "X-Admin-Secret: $ADMIN_SECRET" \
             "$base/api/conditions/sheet?weeks=$WEEKS&limit=$SHEETS&recheck=$RECHECK")
           echo "$(echo "$targets" | jq '.count') sheets to read"
+          echo "$targets" | jq -r '"No ProTennisLive code: \(.missingCode | length)", .missingCode[]'
+          echo "$targets" | jq -c '.coverage[]'
           echo "$targets" | jq -c '.targets[]' | while read -r t; do
             id=$(echo "$t" | jq -r '.editionId'); url=$(echo "$t" | jq -r '.url'); name=$(echo "$t" | jq -r '.name')
             code=$(curl -sS -A "$ua" -o sheet.pdf -w '%{http_code}' --max-time 60 "$url" || echo 000)

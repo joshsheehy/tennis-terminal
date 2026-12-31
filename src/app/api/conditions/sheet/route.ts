@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { parseSheetConditions } from '@/lib/conditions';
 import { captureSheet } from '@/lib/detail-sheet-capture';
-import { CONDITIONS_CACHE_TAG, archiveSheet, saveSheet, sheetTargets } from '@/lib/edition-conditions';
+import { CONDITIONS_CACHE_TAG, archiveSheet, conditionsCoverage, saveSheet, sheetTargets } from '@/lib/edition-conditions';
+import { LATEST_SEASON } from '@/lib/seasons';
 import { extractRowText } from '@/lib/pdf-row-text';
 
 export const runtime = 'nodejs';
@@ -21,8 +22,8 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const weeks = Math.min(26, Math.max(1, Number(params.get('weeks') ?? 6)));
   const limit = Math.min(100, Math.max(1, Number(params.get('limit') ?? 25)));
-  const targets = await sheetTargets(weeks, limit, params.get('recheck') === '1');
-  return NextResponse.json({ ok: true, weeks, count: targets.length, targets });
+  const { targets, missingCode } = await sheetTargets(weeks, limit, params.get('recheck') === '1');
+  return NextResponse.json({ ok: true, weeks, count: targets.length, targets, missingCode, coverage: await conditionsCoverage(LATEST_SEASON) });
 }
 
 export async function POST(request: NextRequest) {
