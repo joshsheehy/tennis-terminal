@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { pool, ensureByesColumn, editionLevel } from '@/lib/db';
 import { fetchAndParseOfficialPdfCutoff, isRealDrawSheet, isUpstreamRefused } from '@/lib/cutoff-pdf-parser';
 import { ALL_EDITIONS } from '@/lib/tournament-data';
-import { PTL_CODE_OVERRIDES } from '@/lib/ptl-code-overrides';
+import { PTL_CODE_OVERRIDES, ptlCodeForYear } from '@/lib/ptl-code-overrides';
 import { ANOMALY_TAG, checkRankAnomaly } from '@/lib/cutoff-anomaly';
 
 function getLevelForSlug(slug: string): string | null {
@@ -216,7 +216,7 @@ function buildOfficialPdfSources(
     .map((entry) => ({
       slug: entry.tournament.slug,
       year,
-      code: entry.edition.protennislive_code as string,
+      code: ptlCodeForYear(entry.tournament.slug, entry.edition.protennislive_code as string, year),
       level: normalizeLevel(entry.edition.level) as OfficialPdfSource['level'],
       has_doubles_qualifying: entry.edition.has_doubles_qualifying,
     }))

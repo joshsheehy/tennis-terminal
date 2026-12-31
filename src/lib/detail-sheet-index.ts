@@ -1,4 +1,4 @@
-import { overrideCodeFor } from './ptl-code-overrides';
+import { overrideCodeFor, ptlCodeForYear } from './ptl-code-overrides';
 import { detailSheetUrl, levelGetsDetailSheet, resolveTournamentPtlCode } from './tournament-links';
 
 // The index behind /ds: every tournament that has a ProTennisLive detail sheet,
@@ -98,7 +98,7 @@ export function buildDetailSheetIndex(
       place: [newest.city, newest.country].filter(Boolean).join(', '),
       level: newest.level,
       code,
-      sheets: years.map((year) => ({ year, url: detailSheetUrl(code, year) })),
+      sheets: years.map((year) => ({ year, url: detailSheetUrl(ptlCodeForYear(slug, code, year), year) })),
     });
   }
 

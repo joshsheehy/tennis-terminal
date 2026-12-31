@@ -56,6 +56,17 @@ describe('buildDetailSheetIndex', () => {
     ]);
   });
 
+  it('links each season of a recoded tournament under the code it was posted with', () => {
+    const [koblenz] = buildDetailSheetIndex(
+      [2027, 2026, 2025].map((year) => edition({ slug: 'koblenz-koblenz', name: 'Koblenz', year, source_url: null }))
+    );
+    expect(koblenz.sheets.map((s) => s.url)).toEqual([
+      'https://www.protennislive.com/posting/2027/3077/ds.pdf',
+      'https://www.protennislive.com/posting/2026/3077/ds.pdf',
+      'https://www.protennislive.com/posting/2025/7652/ds.pdf',
+    ]);
+  });
+
   it('lists a first-season event whose code is only in ptl-code-overrides.ts', () => {
     const index = buildDetailSheetIndex([edition({ slug: 'kingston-2', name: 'Kingston 2', source_url: null })]);
     expect(index).toHaveLength(1);

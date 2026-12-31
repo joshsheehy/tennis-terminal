@@ -10,6 +10,7 @@ import { ALL_EDITIONS } from '@/lib/tournament-data';
 import { CURRENT_SEASON, EARLIEST_SEASON, LATEST_SEASON, isAvailableSeason } from '@/lib/seasons';
 import { backLinkFor } from '@/lib/back-link';
 import { trendCut } from '@/lib/trend-cut';
+import { ptlCodeForYear } from '@/lib/ptl-code-overrides';
 import { resolveTournamentPtlCode } from '@/lib/tournament-links';
 import { SITE_NAME, SITE_URL } from '@/lib/brand';
 import { shareMetadata } from '@/lib/share-meta';
@@ -323,7 +324,7 @@ function CutoffTable({
           ?? (isGS
             ? grandSlamDrawUrl(slug, year, eventType, drawType)
             : ptlCode && !tombstoned
-              ? fallbackPdfUrl(ptlCode, year, eventType, drawType)
+              ? fallbackPdfUrl(ptlCodeForYear(slug, ptlCode, year), year, eventType, drawType)
               : null);
         const hasRank =
           cutoff !== null &&

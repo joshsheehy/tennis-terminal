@@ -101,3 +101,20 @@ export const PTL_CODE_OVERRIDES: Record<string, PtlCodeOverride> = {
 export function overrideCodeFor(slug: string): string | null {
   return PTL_CODE_OVERRIDES[slug]?.code ?? null;
 }
+
+/**
+ * The rare tournament that was given a new code: the old one still serves its
+ * earlier seasons and 404s after them. The catalogue carries the current code.
+ *
+ * Koblenz: 7652 has a 2025 sheet but no 2026 or 2027 posting; the 2026 and 2027
+ * sheets (KOBLENZ TENNIS OPEN) are under 3077.
+ */
+const RETIRED_PTL_CODES: Record<string, { code: string; lastYear: number }> = {
+  'koblenz-koblenz': { code: '7652', lastYear: 2025 },
+};
+
+/** The code a tournament's postings were under in `year`, given its current one. */
+export function ptlCodeForYear(slug: string, currentCode: string, year: number): string {
+  const retired = RETIRED_PTL_CODES[slug];
+  return retired && year <= retired.lastYear ? retired.code : currentCode;
+}
