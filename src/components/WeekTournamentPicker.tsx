@@ -164,6 +164,14 @@ function getWeekStartUtc(date: Date) {
   return ws;
 }
 
+function laterWeekMonday(startDate: string | null, weeks: number): string | null {
+  const d = parseDate(startDate);
+  if (!d) return startDate;
+  const monday = getWeekStartUtc(d);
+  monday.setUTCDate(monday.getUTCDate() + weeks * 7);
+  return monday.toISOString().slice(0, 10);
+}
+
 function extraWeeks(startDate: string | null, endDate: string | null) {
   const s = parseDate(startDate);
   const e = parseDate(endDate);
@@ -254,12 +262,17 @@ export default function WeekTournamentPicker({
         const week = key === 'na' ? null : Number(key);
         const primary = sorted.filter(i => i.displayWeek === i.tournament.week);
         const src = primary.length > 0 ? primary : sorted;
-        const startDate = src.reduce<string | null>((earliest, i) => {
+        const earliestStart = src.reduce<string | null>((earliest, i) => {
           if (!i.tournament.start_date) return earliest;
           if (!earliest) return i.tournament.start_date;
           return getDateValue(i.tournament.start_date) < getDateValue(earliest)
             ? i.tournament.start_date : earliest;
         }, null);
+        // A week holding only second weeks of earlier events is headed by its
+        // own Monday, not by the date those events started.
+        const startDate = primary.length > 0 || week === null
+          ? earliestStart
+          : laterWeekMonday(earliestStart, week - (src[0].tournament.week ?? week));
         return { key, week, tournaments: sorted, startDate };
       })
       .sort((a, b) => a.week === null ? 1 : b.week === null ? -1 : a.week - b.week);
