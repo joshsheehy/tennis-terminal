@@ -5,6 +5,7 @@ name: Conditions sync (weather, elevation, ball)
 # the API allows). Sheets are only posted weeks before an event, so those are
 # looked for WEEKS ahead. Each run logs the events it can't fill and why.
 #
+# 0. Coordinates for any venue that has none.
 # 1. Weather + elevation: /api/conditions/climate asks Open-Meteo from Railway,
 #    time-budgeted, so this step just repeats the call while hasMore is true.
 # 2. Ball: detail-sheet PDFs, downloaded HERE rather than on
@@ -41,6 +42,19 @@ on:
         description: 'Backfill the sheets of this past season instead of the upcoming ones'
         required: false
         default: ''
+  # Right after anything that can add a tournament or find its code, so a new
+  # event gets its conditions without anyone looking for it.
+  workflow_run:
+    workflows:
+      - 'Official ATP calendar sync'
+      - 'ITF calendar sync'
+      - 'Tennis Cuts data sync'
+      - 'Agent ops (checked code attach + cut import)'
+      - 'Import hand-entered calendar rows'
+      - 'Import a known ProTennisLive code'
+      - 'ProTennisLive code sync (current season)'
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '25 2 * * *'
     - cron: '25 14 * * *'
@@ -62,6 +76,15 @@ jobs:
       RECHECK: ${{ inputs.recheck == 'true' && '1' || '0' }}
       SEASON: ${{ inputs.season }}
     steps:
+      - name: Locate new venues (weather and elevation need coordinates)
+        run: |
+          set -euo pipefail
+          base="${APP_URL%/}"; [[ "$base" == http* ]] || base="https://$base"
+          res=$(curl --fail-with-body -sS --max-time 180 -H "X-Admin-Secret: $ADMIN_SECRET" \
+            "$base/api/geocode-tournaments?year=all&limit=40&dryRun=false") || { echo "geocode failed; carrying on"; exit 0; }
+          echo "$res" | jq -c '{missingBeforeRun, written, failedCount, remaining}'
+          echo "$res" | jq -c '.failures[:10][]'
+
       - name: Weather and elevation (Open-Meteo, via production)
         run: |
           set -euo pipefail
