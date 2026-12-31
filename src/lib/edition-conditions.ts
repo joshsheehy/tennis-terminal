@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { slamBall } from './slam-balls';
 import { pool, withTransaction } from './db';
 import type { SheetCapture } from './detail-sheet-capture';
 import { applyCoordinateOverrides } from './geocode-backfill';
@@ -80,12 +81,14 @@ export async function loadConditionsForEditions(editionIds: string[]): Promise<R
     humidity_pct: number | null;
     ball: string | null;
     year: number;
+    slug: string;
     last_ball: string | null;
   }>(
     `select ec.edition_id, ec.elevation_m, ec.temp_high_c, ec.temp_low_c, ec.humidity_pct, ec.ball,
-       te.year, ${LAST_SEASON_BALL} as last_ball
+       te.year, t.slug, ${LAST_SEASON_BALL} as last_ball
      from edition_conditions ec
      join tournament_editions te on te.id = ec.edition_id
+     join tournaments t on t.id = te.tournament_id
      where ec.edition_id = any($1::uuid[]) and ${ROLLOUT_FILTER.replaceAll('$ROLLOUT', '$2')}`,
     [editionIds, CONDITIONS_THROUGH]
   );
@@ -99,6 +102,7 @@ function toConditions(row: {
   humidity_pct: number | null;
   ball: string | null;
   year: number;
+  slug: string;
   last_ball: string | null;
 }): EditionConditions {
   return {
@@ -106,7 +110,7 @@ function toConditions(row: {
     high: row.temp_high_c,
     low: row.temp_low_c,
     humidity: row.humidity_pct,
-    ball: ballToShow(row.ball, row.last_ball, row.year),
+    ball: ballToShow(row.ball ?? slamBall(row.slug, row.year), row.last_ball, row.year),
   };
 }
 
@@ -121,12 +125,14 @@ export async function loadConditionsForYear(year: number): Promise<Record<string
     humidity_pct: number | null;
     ball: string | null;
     year: number;
+    slug: string;
     last_ball: string | null;
   }>(
     `select ec.edition_id, ec.elevation_m, ec.temp_high_c, ec.temp_low_c, ec.humidity_pct, ec.ball,
-       te.year, ${LAST_SEASON_BALL} as last_ball
+       te.year, t.slug, ${LAST_SEASON_BALL} as last_ball
      from edition_conditions ec
      join tournament_editions te on te.id = ec.edition_id
+     join tournaments t on t.id = te.tournament_id
      where te.year = $1 and ${ROLLOUT_FILTER.replaceAll('$ROLLOUT', '$2')}`,
     [year, CONDITIONS_THROUGH]
   );
