@@ -1,17 +1,32 @@
-// Single source of truth for which ATP seasons the app serves.
-// Bump CURRENT_SEASON (and extend AVAILABLE_SEASONS) once each January —
-// previously these values were hardcoded in four separate files.
+// Single source of truth for which ATP seasons the app serves. Both seasons
+// follow the date, so nothing here is edited at the turn of the year.
 
-export const CURRENT_SEASON = 2027;
+const FIRST_SEASON = 2022;
+const DAY = 86_400_000;
 
-// 2027 is listed ahead of the January bump so next season's calendar is
-// visible the moment the nightly sync imports it. (It used to be here because
-// early-December Challengers were filed as 2027 week 1; they are 2026 weeks
-// 49-51 -- see getAtpEditionYearForStartDate.)
+// The year's last events are over by about 20 December: the site opens on the
+// next season ten days before New Year.
+export function currentSeasonOn(now: Date): number {
+  return new Date(now.getTime() + 10 * DAY).getUTCFullYear();
+}
+
+// Next season's calendar is published in the autumn, so it is listed (ahead of
+// becoming current) from mid-October.
+export function latestSeasonOn(now: Date): number {
+  return new Date(now.getTime() + 75 * DAY).getUTCFullYear();
+}
+
+export function seasonsOn(now: Date): number[] {
+  const latest = latestSeasonOn(now);
+  return Array.from({ length: latest - FIRST_SEASON + 1 }, (_, i) => latest - i);
+}
+
+export let CURRENT_SEASON = currentSeasonOn(new Date());
+
 /** Seasons with imported data, newest first (display order for the picker). */
-export const AVAILABLE_SEASONS: readonly number[] = [2027, 2026, 2025, 2024, 2023, 2022];
+export const AVAILABLE_SEASONS: number[] = seasonsOn(new Date());
 
-export const EARLIEST_SEASON = Math.min(...AVAILABLE_SEASONS);
+export const EARLIEST_SEASON = FIRST_SEASON;
 
 /**
  * The newest season the app serves, which runs ahead of CURRENT_SEASON each
@@ -20,8 +35,18 @@ export const EARLIEST_SEASON = Math.min(...AVAILABLE_SEASONS);
  * first listed for next season has no edition at or below CURRENT_SEASON, so
  * capping there made its page 404 the moment it was announced.
  */
-export const LATEST_SEASON = Math.max(...AVAILABLE_SEASONS);
+export let LATEST_SEASON = AVAILABLE_SEASONS[0];
 
 export function isAvailableSeason(year: number): boolean {
   return AVAILABLE_SEASONS.includes(year);
 }
+
+// The server runs for weeks between deploys, so it re-reads the date hourly.
+function refreshSeasons(now: Date): void {
+  CURRENT_SEASON = currentSeasonOn(now);
+  AVAILABLE_SEASONS.splice(0, AVAILABLE_SEASONS.length, ...seasonsOn(now));
+  LATEST_SEASON = AVAILABLE_SEASONS[0];
+}
+
+const timer: unknown = setInterval(() => refreshSeasons(new Date()), DAY / 24);
+(timer as { unref?: () => void }).unref?.();

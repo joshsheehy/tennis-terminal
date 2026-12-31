@@ -2,6 +2,8 @@
 // past cuts and deadlines, and builds a year that is realistic for a player at that ranking.
 // Singles and doubles are both modelled; most events earn points in both. Import after ./env.ts.
 
+import { getAtpSeasonStartDateUtc } from '../atp-week';
+import { CURRENT_SEASON } from '../seasons';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getScheduleForYear, pool } from '../db';
@@ -264,8 +266,8 @@ async function loadEvents(a: Required<Pick<PlanArgs, 'from' | 'to' | 'today'>> &
 // ------------------------------------------------------------------ shared setup
 function setup(a: PlanArgs) {
   const today = a.today ?? new Date().toISOString().slice(0, 10);
-  const from = a.from ?? '2027-01-04';
-  const to = a.to ?? '2027-12-31';
+  const from = a.from ?? getAtpSeasonStartDateUtc(CURRENT_SEASON).toISOString().slice(0, 10);
+  const to = a.to ?? `${CURRENT_SEASON}-12-31`;
   const profile = loadProfile(a.player ?? 'josh');
   const weeks: string[] = [];
   for (let w = mondayOf(from); w <= to; w = addDays(w, 7)) weeks.push(w);
