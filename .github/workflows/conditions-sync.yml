@@ -80,6 +80,7 @@ jobs:
           echo "$(echo "$targets" | jq '.count') sheets to read"
           echo "$targets" | jq -r '"No ProTennisLive code: \(.missingCode | length)", .missingCode[]'
           echo "$targets" | jq -c '.coverage[]'
+          echo "$targets" | jq -r '"Sheets that never name their city: \(.wrongCity | length)", .wrongCity[]'
           echo "$targets" | jq -c '.targets[]' | while read -r t; do
             id=$(echo "$t" | jq -r '.editionId'); url=$(echo "$t" | jq -r '.url'); name=$(echo "$t" | jq -r '.name')
             code=$(curl -sS -A "$ua" -o sheet.pdf -w '%{http_code}' --max-time 60 "$url" || echo 000)

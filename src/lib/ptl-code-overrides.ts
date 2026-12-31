@@ -85,6 +85,9 @@ export const PTL_CODE_OVERRIDES: Record<string, PtlCodeOverride> = {
   'la-paz-2': { code: '3196', confirmedFor: 2026, header: 'Club de Tenis La Paz — La Paz, Bolivia (14–20 Dec)' },
   'trnava-2': { code: '3201', confirmedFor: 2026, header: 'EMPIRE TRNAVA OPEN 2 — Trnava, Slovakia (07–13 Dec)' },
   guanzate: { code: '3193', confirmedFor: 2026, header: 'A-RETE PARK CHALLENGER — Guanzate, Italy (14–20 Dec)' },
+  // 2027 first-season events, codes read from each one's atptour.com overview page.
+  'soma-bay-1': { code: '3055', confirmedFor: 2027, header: 'Soma Bay Open — Soma Bay, Egypt (15–21 Feb); 2026 sheet confirmed, 2027 not posted yet' },
+  'pune-2': { code: '3209', confirmedFor: 2027, header: 'Pune 2 — Pune, India (22–28 Feb); sheet not posted yet' },
 
   // NOT HERE ANY MORE: durham, centurion-3-centurion, centurion-4-centurion,
   // fujairah-1. All four looked like undiscovered codes — a code that resolved
@@ -108,13 +111,19 @@ export function overrideCodeFor(slug: string): string | null {
  *
  * Koblenz: 7652 has a 2025 sheet but no 2026 or 2027 posting; the 2026 and 2027
  * sheets (KOBLENZ TENNIS OPEN) are under 3077.
+ * São Paulo: 2953 was the November 2024 Engie Open; the LA Open that took the
+ * name in 2026 is 3071.
+ * Soma Bay: two events. 3039 held November 2025 and February 2027's second week,
+ * but January 2026 was the other one, 3055.
  */
-const RETIRED_PTL_CODES: Record<string, { code: string; lastYear: number }> = {
+const RETIRED_PTL_CODES: Record<string, { code: string; firstYear?: number; lastYear: number }> = {
   'koblenz-koblenz': { code: '7652', lastYear: 2025 },
+  'sao-paulo-sao-paulo': { code: '2953', lastYear: 2025 },
+  'soma-bay-soma-bay': { code: '3055', firstYear: 2026, lastYear: 2026 },
 };
 
 /** The code a tournament's postings were under in `year`, given its current one. */
 export function ptlCodeForYear(slug: string, currentCode: string, year: number): string {
   const retired = RETIRED_PTL_CODES[slug];
-  return retired && year <= retired.lastYear ? retired.code : currentCode;
+  return retired && year >= (retired.firstYear ?? 0) && year <= retired.lastYear ? retired.code : currentCode;
 }

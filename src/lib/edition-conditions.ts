@@ -386,6 +386,28 @@ function ensureSheetArchive(): Promise<void> {
   return archiveEnsured;
 }
 
+const foldPlace = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+
+/** Whether a sheet names the event's city ("Pune 2" -> "Pune"); if not, the code may be another event's. */
+export function sheetNamesCity(rowText: string, city: string): boolean {
+  return foldPlace(rowText).includes(foldPlace(city.replace(/\(.*\)|,.*$/g, '')));
+}
+
+/** A season's editions whose latest archived sheet never names their city. */
+export async function sheetsNamingAnotherCity(year: number): Promise<string[]> {
+  await ensureSheetArchive();
+  const result = await pool.query<{ label: string; city: string; row_text: string }>(
+    `select distinct on (te.id) te.start_date::text || ' ' || t.name as label, t.city, ds.row_text
+     from detail_sheet_snapshots ds
+     join tournament_editions te on te.id = ds.edition_id
+     join tournaments t on t.id = te.tournament_id
+     where te.year = $1 and te.status = 'held'
+     order by te.id, ds.fetched_at desc`,
+    [year]
+  );
+  return result.rows.filter((row) => row.city && !sheetNamesCity(row.row_text, row.city)).map((row) => `${row.label} (${row.city})`);
+}
+
 /** Keep this read of the sheet unless it's identical to the last one kept. Returns whether it was new. */
 export async function archiveSheet(editionId: string, url: string | null, rowText: string, capture: SheetCapture): Promise<boolean> {
   if (capture.placeholder) return false;
