@@ -56,6 +56,18 @@ export function ensureConditionsTable(): Promise<void> {
   return ensured;
 }
 
+// Sheets are posted only weeks before an event, so until this season's is read
+// the card shows the ball from the season before, labelled with that year.
+const LAST_SEASON_BALL = `(select p.ball from tournament_editions pe
+          join edition_conditions p on p.edition_id = pe.id
+          where pe.tournament_id = te.tournament_id and pe.year = te.year - 1 and p.ball is not null
+          order by pe.start_date desc limit 1)`;
+
+export function ballToShow(ball: string | null, lastBall: string | null, year: number): string | null {
+  if (ball) return ball;
+  return lastBall ? `${lastBall} (${year - 1})` : null;
+}
+
 /** Conditions for these editions (an itinerary's stops), keyed by edition id. */
 export async function loadConditionsForEditions(editionIds: string[]): Promise<Record<string, EditionConditions>> {
   if (editionIds.length === 0) return {};
@@ -67,8 +79,11 @@ export async function loadConditionsForEditions(editionIds: string[]): Promise<R
     temp_low_c: number | null;
     humidity_pct: number | null;
     ball: string | null;
+    year: number;
+    last_ball: string | null;
   }>(
-    `select ec.edition_id, ec.elevation_m, ec.temp_high_c, ec.temp_low_c, ec.humidity_pct, ec.ball
+    `select ec.edition_id, ec.elevation_m, ec.temp_high_c, ec.temp_low_c, ec.humidity_pct, ec.ball,
+       te.year, ${LAST_SEASON_BALL} as last_ball
      from edition_conditions ec
      join tournament_editions te on te.id = ec.edition_id
      where ec.edition_id = any($1::uuid[]) and ${ROLLOUT_FILTER.replaceAll('$ROLLOUT', '$2')}`,
@@ -83,13 +98,15 @@ function toConditions(row: {
   temp_low_c: number | null;
   humidity_pct: number | null;
   ball: string | null;
+  year: number;
+  last_ball: string | null;
 }): EditionConditions {
   return {
     elevation: row.elevation_m,
     high: row.temp_high_c,
     low: row.temp_low_c,
     humidity: row.humidity_pct,
-    ball: row.ball,
+    ball: ballToShow(row.ball, row.last_ball, row.year),
   };
 }
 
@@ -103,8 +120,11 @@ export async function loadConditionsForYear(year: number): Promise<Record<string
     temp_low_c: number | null;
     humidity_pct: number | null;
     ball: string | null;
+    year: number;
+    last_ball: string | null;
   }>(
-    `select ec.edition_id, ec.elevation_m, ec.temp_high_c, ec.temp_low_c, ec.humidity_pct, ec.ball
+    `select ec.edition_id, ec.elevation_m, ec.temp_high_c, ec.temp_low_c, ec.humidity_pct, ec.ball,
+       te.year, ${LAST_SEASON_BALL} as last_ball
      from edition_conditions ec
      join tournament_editions te on te.id = ec.edition_id
      where te.year = $1 and ${ROLLOUT_FILTER.replaceAll('$ROLLOUT', '$2')}`,
@@ -146,7 +166,9 @@ export async function climateTargets(weeks: number): Promise<ClimateTarget[]> {
      left join edition_conditions ec on ec.edition_id = te.id
      where te.status = 'held'
        and t.latitude is not null and t.longitude is not null
-       and te.start_date between current_date - 7 and current_date + ($1::int * 7)
+       and case when $8::int is null
+                then te.start_date between current_date - 7 and current_date + ($1::int * 7)
+                else te.year = $8::int and te.start_date < current_date end
        and ${ROLLOUT_FILTER.replaceAll('$ROLLOUT', '$2')}
        and ec.climate_updated_at is null
      order by te.start_date, t.name`,
@@ -170,7 +192,9 @@ export async function editionsMissingCoordinates(weeks: number): Promise<string[
      join tournaments t on t.id = te.tournament_id
      where te.status = 'held'
        and (t.latitude is null or t.longitude is null)
-       and te.start_date between current_date - 7 and current_date + ($1::int * 7)
+       and case when $8::int is null
+                then te.start_date between current_date - 7 and current_date + ($1::int * 7)
+                else te.year = $8::int and te.start_date < current_date end
      order by te.start_date, t.name`,
     [weeks]
   );
@@ -282,7 +306,13 @@ const SHEET_REFRESH_DAYS = 7;
  * The code comes from the same places /ds uses (catalogue, stored posting
  * URLs, ptl-code-overrides.ts).
  */
-export async function sheetTargets(weeks: number, limit: number, recheck = false): Promise<{ targets: SheetTarget[]; missingCode: string[] }> {
+export async function sheetTargets(
+  weeks: number,
+  limit: number,
+  recheck = false,
+  // Backfill one past season's sheets instead of the upcoming window.
+  season: number | null = null
+): Promise<{ targets: SheetTarget[]; missingCode: string[] }> {
   await ensureConditionsTable();
   const editions = await pool.query<{ editionId: string; slug: string; name: string; startDate: string; year: number; level: string; sourceUrl: string | null }>(
     `select te.id as "editionId", t.slug, t.name, te.start_date::text as "startDate", te.year, te.level, te.source_url as "sourceUrl"
@@ -290,7 +320,9 @@ export async function sheetTargets(weeks: number, limit: number, recheck = false
      join tournaments t on t.id = te.tournament_id
      left join edition_conditions ec on ec.edition_id = te.id
      where te.status = 'held'
-       and te.start_date between current_date - 7 and current_date + ($1::int * 7)
+       and case when $8::int is null
+                then te.start_date between current_date - 7 and current_date + ($1::int * 7)
+                else te.year = $8::int and te.start_date < current_date end
        and ${ROLLOUT_FILTER.replaceAll('$ROLLOUT', '$4')}
        and (ec.sheet_checked_at is null
             or (ec.ball is null
@@ -299,7 +331,7 @@ export async function sheetTargets(weeks: number, limit: number, recheck = false
                 and ec.sheet_checked_at < now() - (case when te.start_date <= current_date + $6::int
                                                        then $7::int else $5::int end * interval '1 day')))
      order by (ec.sheet_checked_at is not null), te.start_date, t.name`,
-    [weeks, SHEET_RECHECK_DAYS, recheck, CONDITIONS_THROUGH, SHEET_REFRESH_DAYS, SOON_DAYS, SOON_REFRESH_DAYS]
+    [weeks, SHEET_RECHECK_DAYS, recheck, CONDITIONS_THROUGH, SHEET_REFRESH_DAYS, SOON_DAYS, SOON_REFRESH_DAYS, season]
   );
   const eligible = editions.rows.filter((row) => levelGetsDetailSheet(row.level));
   if (eligible.length === 0) return { targets: [], missingCode: [] };
