@@ -13,6 +13,9 @@ export const dynamic = 'force-dynamic';
 //
 //   GET /api/set-alt-counts?items=slug:year:event:draw:N,…            — dry run
 //   GET /api/set-alt-counts?items=…&apply=true
+//
+// field=ll does the same for "N lucky losers got in", which Grand Slam rows
+// (no ProTennisLive sheet) take from the draw.
 
 const MAX_ITEMS = 250;
 
@@ -32,6 +35,7 @@ function parseItem(piece: string): Item | null {
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const apply = params.get('apply') === 'true';
+  const column = params.get('field') === 'll' ? 'lucky_loser_count' : 'alternate_entries_count';
   const pieces = (params.get('items') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
   if (!pieces.length || pieces.length > MAX_ITEMS) {
     return NextResponse.json(
@@ -52,7 +56,7 @@ export async function GET(request: NextRequest) {
       continue;
     }
     const row = await pool.query<{ id: string; prev: number | null }>(
-      `select cs.id, cs.alternate_entries_count as prev
+      `select cs.id, cs.${column} as prev
        from cutoff_snapshots cs
        join tournament_editions te on te.id = cs.tournament_edition_id
        join tournaments t on t.id = te.tournament_id
@@ -72,11 +76,11 @@ export async function GET(request: NextRequest) {
     changes.push([`${item.slug}:${item.year}:${item.event}:${item.draw}`, found.prev, item.count]);
     if (apply) {
       await pool.query(
-        'update cutoff_snapshots set alternate_entries_count = $2, updated_at = now() where id = $1',
+        `update cutoff_snapshots set ${column} = $2, updated_at = now() where id = $1`,
         [found.id, item.count]
       );
     }
   }
 
-  return NextResponse.json({ ok: true, apply, received: pieces.length, unchanged, changeCount: changes.length, changes, missing, invalid });
+  return NextResponse.json({ ok: true, apply, column, received: pieces.length, unchanged, changeCount: changes.length, changes, missing, invalid });
 }
