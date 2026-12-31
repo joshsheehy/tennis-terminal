@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { parseSheetConditions } from '@/lib/conditions';
 import { captureSheet } from '@/lib/detail-sheet-capture';
-import { CONDITIONS_CACHE_TAG, archiveSheet, conditionsCoverage, saveSheet, sheetTargets, sheetsForAnotherWeek, sheetsNamingAnotherCity } from '@/lib/edition-conditions';
+import { CONDITIONS_CACHE_TAG, archiveSheet, clearSheet, conditionsCoverage, saveSheet, sheetIsForAnotherWeek, sheetTargets, sheetsForAnotherWeek, sheetsNamingAnotherCity } from '@/lib/edition-conditions';
 import { LATEST_SEASON } from '@/lib/seasons';
 import { extractRowText } from '@/lib/pdf-row-text';
 
@@ -17,9 +17,17 @@ export const dynamic = 'force-dynamic';
 //
 //   GET  /api/conditions/sheet?weeks=6&limit=25[&recheck=1][&season=2026]  -> sheets to fetch
 //   POST /api/conditions/sheet?editionId=…&url=…  <- the PDF bytes
+//   GET  /api/conditions/sheet?clear=<editionId>   -> forget a wrong event's sheet
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
+  const clear = params.get('clear');
+  if (clear) {
+    if (!/^[0-9a-f-]{36}$/i.test(clear)) return NextResponse.json({ ok: false, error: 'clear needs an editionId' }, { status: 400 });
+    const cleared = await clearSheet(clear);
+    revalidateTag(CONDITIONS_CACHE_TAG);
+    return NextResponse.json({ ok: true, cleared });
+  }
   const weeks = Math.min(26, Math.max(1, Number(params.get('weeks') ?? 6)));
   const limit = Math.min(100, Math.max(1, Number(params.get('limit') ?? 25)));
   const season = Number(params.get('season')) || null;
@@ -44,8 +52,11 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return NextResponse.json({ ok: false, error: `Not a readable PDF: ${error instanceof Error ? error.message : error}` }, { status: 422 });
   }
-  const sheet = parseSheetConditions(rowText);
+  // Another week's sheet records the check but nothing it says.
+  const otherWeek = await sheetIsForAnotherWeek(editionId, rowText);
+  const sheet = otherWeek ? { surface: null, ball: null } : parseSheetConditions(rowText);
   await saveSheet(editionId, sheet, url);
+  if (otherWeek) return NextResponse.json({ ok: true, editionId, bytes: buffer.length, ...sheet, otherWeek });
   // Everything else on the sheet goes to the archive (a new row only when it changed).
   const capture = captureSheet(rowText);
   const archived = await archiveSheet(editionId, url, rowText, capture);

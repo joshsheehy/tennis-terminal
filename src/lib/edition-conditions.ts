@@ -447,6 +447,27 @@ export function sheetStartDate(rowText: string): Date | null {
   return null;
 }
 
+const farApart = (printed: Date, start: string) => Math.abs(printed.getTime() - Date.parse(`${start.slice(0, 10)}T00:00:00Z`)) > 7 * 86_400_000;
+
+/** A sheet that prints a start more than a week from the event's is another event's: codes get reused. */
+export async function sheetIsForAnotherWeek(editionId: string, rowText: string): Promise<boolean> {
+  const printed = sheetStartDate(rowText);
+  if (!printed) return false;
+  const result = await pool.query<{ start: string }>(`select start_date::text as start from tournament_editions where id = $1`, [editionId]);
+  return result.rows.length > 0 && farApart(printed, result.rows[0].start);
+}
+
+/** Remove what was read from a sheet that turned out to be another event's. */
+export async function clearSheet(editionId: string): Promise<number> {
+  await ensureSheetArchive();
+  await pool.query(`delete from detail_sheet_snapshots where edition_id = $1`, [editionId]);
+  const result = await pool.query(
+    `update edition_conditions set ball = null, sheet_surface = null, updated_at = now() where edition_id = $1`,
+    [editionId]
+  );
+  return result.rowCount ?? 0;
+}
+
 /** A season's editions whose latest archived sheet prints a start more than a week from theirs. */
 export async function sheetsForAnotherWeek(year: number): Promise<{ checked: number; undated: number; wrong: string[] }> {
   await ensureSheetArchive();
@@ -464,7 +485,7 @@ export async function sheetsForAnotherWeek(year: number): Promise<{ checked: num
   for (const row of result.rows) {
     const printed = sheetStartDate(row.row_text);
     if (!printed) undated += 1;
-    else if (Math.abs(printed.getTime() - Date.parse(`${row.start}T00:00:00Z`)) > 7 * 86_400_000) {
+    else if (farApart(printed, row.start)) {
       wrong.push(`${row.label}: sheet says ${printed.toISOString().slice(0, 10)} [${row.id}]`);
     }
   }
