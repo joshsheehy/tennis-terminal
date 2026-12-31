@@ -14,10 +14,10 @@ import { detailSheetUrl, levelGetsDetailSheet, resolveTournamentPtlCode } from '
 
 export const CONDITIONS_CACHE_TAG = 'edition-conditions';
 
-// Rolled out to every tournament starting on or before this date (the rest of
-// the 2026 calendar, after a Nov 23-week pilot); both syncs and the Builder
-// stop here. null removes the limit.
-export const CONDITIONS_THROUGH: string | null = '2026-12-31';
+// Latest start date both syncs and the Builder cover; null means no limit.
+// The rollout ended at 2026-12-31, which left every 2027 card without
+// conditions, so keep this null: the syncs' `weeks` window already bounds them.
+export const CONDITIONS_THROUGH: string | null = null;
 const ROLLOUT_FILTER = `($ROLLOUT::date is null or te.start_date <= $ROLLOUT::date)`;
 
 let ensured: Promise<void> | null = null;

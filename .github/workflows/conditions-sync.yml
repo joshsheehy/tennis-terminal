@@ -1,8 +1,7 @@
 name: Conditions sync (weather, elevation, ball)
 
 # Fills the Conditions block on the Builder's info card for upcoming events.
-# Both endpoints stop at CONDITIONS_THROUGH (src/lib/edition-conditions.ts),
-# currently the end of 2026.
+# Both endpoints cover the next WEEKS weeks, across season boundaries.
 #
 # 1. Weather + elevation: /api/conditions/climate asks Open-Meteo from Railway,
 #    time-budgeted, so this step just repeats the call while hasMore is true.
