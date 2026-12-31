@@ -175,7 +175,7 @@ jobs:
           # Years to run the heavy cut-refill loops over. Nightly = current only;
           # full = historical + current. Historical years rarely change, so
           # pulling them once a week is plenty and saves most of the compute.
-          cut_years = [current_year] if scope == 'nightly' else [2024, 2025, current_year]
+          cut_years = [current_year] if scope == 'nightly' else list(range(max(2024, current_year - 2), current_year + 1))
           print(f'\n=== Data sync scope: {scope} (cut years: {cut_years}) ===', flush=True)
 
           # 1) Sync canonical hardcoded calendar rows.
