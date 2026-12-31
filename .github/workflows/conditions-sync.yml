@@ -37,6 +37,10 @@ on:
         description: 'Re-read every incomplete sheet now instead of after three days'
         required: false
         default: 'false'
+      season:
+        description: 'Backfill the sheets of this past season instead of the upcoming ones'
+        required: false
+        default: ''
   schedule:
     - cron: '25 2 * * *'
     - cron: '25 14 * * *'
@@ -56,6 +60,7 @@ jobs:
       CLIMATE_WEEKS: '50'
       SHEETS: ${{ inputs.sheets || '20' }}
       RECHECK: ${{ inputs.recheck == 'true' && '1' || '0' }}
+      SEASON: ${{ inputs.season }}
     steps:
       - name: Weather and elevation (Open-Meteo, via production)
         run: |
@@ -76,7 +81,7 @@ jobs:
           base="${APP_URL%/}"; [[ "$base" == http* ]] || base="https://$base"
           ua='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'
           targets=$(curl --fail-with-body -sS --max-time 60 -H "X-Admin-Secret: $ADMIN_SECRET" \
-            "$base/api/conditions/sheet?weeks=$WEEKS&limit=$SHEETS&recheck=$RECHECK")
+            "$base/api/conditions/sheet?weeks=$WEEKS&limit=$SHEETS&recheck=$RECHECK&season=$SEASON")
           echo "$(echo "$targets" | jq '.count') sheets to read"
           echo "$targets" | jq -r '"No ProTennisLive code: \(.missingCode | length)", .missingCode[]'
           echo "$targets" | jq -c '.coverage[]'
