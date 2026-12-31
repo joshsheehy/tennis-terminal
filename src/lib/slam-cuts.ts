@@ -40,10 +40,9 @@ export const SLAM_SLUGS: Record<Slam, { main: string; qualifying: string }> = {
   USO: { main: 'us-open-new-york', qualifying: 'us-open-qualifying-new-york' },
 };
 
-// ATP PlayerZone > Tournaments > Cut-Offs (Tour tab), read 2026-11-12. Columns:
-// MD singles, Q singles, MD doubles (advance). PlayerZone leaves the
-// after-withdrawals columns empty for the Slams. The page offers 2023 onward,
-// and its 2026 season was still blank when read.
+// ATP PlayerZone > Tournaments > Cut-Offs (Tour tab), 2023-2025 read 2026-11-12
+// and 2026 read 2026-12-30 (2023-2025 re-checked then, unchanged). Columns: MD
+// singles, Q singles, MD doubles (advance). The page offers 2023 onward.
 export const PLAYERZONE_CUTOFFS_URL = 'https://www.atppz.com/tournaments/cut-offs';
 const PLAYERZONE_CUTOFFS: Array<[Slam, number, number, number, number]> = [
   // slam, year, MD singles, Q singles, MD doubles
@@ -59,6 +58,10 @@ const PLAYERZONE_CUTOFFS: Array<[Slam, number, number, number, number]> = [
   ['RG', 2025, 100, 218, 145],
   ['WIM', 2025, 100, 225, 149],
   ['USO', 2025, 101, 225, 131],
+  ['AO', 2026, 101, 230, 162],
+  ['RG', 2026, 102, 224, 154],
+  ['WIM', 2026, 103, 227, 144],
+  ['USO', 2026, 101, 220, 137],
 ];
 
 const playerZoneEntries: SlamCutEntry[] = PLAYERZONE_CUTOFFS.flatMap(([slam, year, ms, qs, md]) => {
@@ -71,8 +74,8 @@ const playerZoneEntries: SlamCutEntry[] = PLAYERZONE_CUTOFFS.flatMap(([slam, yea
   ] satisfies SlamCutEntry[];
 });
 
-// Editions PlayerZone doesn't cover (2022, and 2026 until it fills in), each
-// verified against the published list it cites.
+// Editions PlayerZone doesn't cover (2022), each verified against the published
+// list it cites.
 const otherEntries: SlamCutEntry[] = [
   {
     slug: SLAM_SLUGS.AO.main,
@@ -99,61 +102,22 @@ const otherEntries: SlamCutEntry[] = [
     year: 2022,
     eventType: 'singles',
     drawType: 'qualifying',
-    cut: 246,
+    cut: 245,
     source: 'https://www.wimbledon.com/pdf/update/referees/2022/QS_Entries.pdf',
     note:
-      'Rebuilt from the official final qualifying entry list (rank date 23/05/2022): its direct acceptances plus the withdraw list, re-sorted, 120 places. The same rebuild matches PlayerZone exactly for 2023 and 2025 and is within 4 for 2024.',
-  },
-  {
-    slug: SLAM_SLUGS.AO.main,
-    year: 2026,
-    eventType: 'singles',
-    drawType: 'main',
-    cut: 101,
-    source: 'https://www.puntodebreak.com/en/2025/12/09/here-are-the-great-surprises-of-the-entry-list-for-the-australian-open-2026',
-    note: 'AO 2026 entry list on the 17 Nov 2025 rankings: last direct acceptance Thiago Tirante, No. 101.',
+      'Official qualifying entry list (rank date 23/05/2022): Gonzalo Lama (246) came in as a replacement, so the last original direct acceptance is Lukas Klein, 245.',
     replaceExisting: true,
   },
   {
     slug: SLAM_SLUGS.RG.qualifying,
-    year: 2026,
+    year: 2022,
     eventType: 'singles',
     drawType: 'qualifying',
-    cut: 224,
+    cut: 231,
     source:
-      'https://www.tiebreaktennis.it/roland-garros-2026-la-entry-list-delle-qualificazioni-maschili-e-femminili/rg-2026-entry-list-q_m/',
-    note: 'Official Player Acceptance List, Roland Garros Q (rankings date 4/27/2026): Original Cut Off 224, 119 direct acceptances.',
-    replaceExisting: true,
-  },
-  {
-    slug: SLAM_SLUGS.WIM.main,
-    year: 2026,
-    eventType: 'singles',
-    drawType: 'main',
-    cut: 103,
-    source: 'https://www.wimbledon.com/pdf/update/referees/2026/MS_Entries.pdf',
+      'https://fft-rg-commun-news.cdn.prismic.io/fft-rg-commun-news/52ce7396-405d-4aa3-ae8d-b1bd2c385952_Tableau+Qualif+Messieurs+au+11+mai+%28entries+order%29+-+Roland-Garros+2022.pdf',
     note:
-      'Rebuilt from the official entry list (rank date 18/05/2026) plus its withdraw list: 104 places, last Luca Van Assche No. 103. Puntodebreak reported the same cut.',
-    replaceExisting: true,
-  },
-  {
-    slug: SLAM_SLUGS.WIM.qualifying,
-    year: 2026,
-    eventType: 'singles',
-    drawType: 'qualifying',
-    cut: 227,
-    source: 'https://www.wimbledon.com/pdf/update/referees/2026/QS_Entries.pdf',
-    note:
-      'Rebuilt from the official final qualifying entry list (rank date 25/05/2026) plus its withdraw list, 119 places. The same rebuild matches PlayerZone exactly for 2023 and 2025 and is within 4 for 2024.',
-  },
-  {
-    slug: SLAM_SLUGS.USO.main,
-    year: 2026,
-    eventType: 'singles',
-    drawType: 'main',
-    cut: 101,
-    source: 'https://tennistourtalk.com/136078/2026-us-open-mens-and-womens-main-draw-singles-entry-lists',
-    note: 'USTA entry lists of July 22, 2026 (rankings of July 20): men\'s cut-off No. 101, rounded out by Filip Misolic on a protected ranking of 101.',
+      'Official acceptance list of 11 May 2022: last direct acceptance Thiago Seyboth Wild, 231, alternates from 232. The deadline cut was no deeper than this.',
     replaceExisting: true,
   },
 ];
