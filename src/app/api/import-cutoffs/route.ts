@@ -157,7 +157,7 @@ function normalizeLevel(level: string): OfficialPdfSource['level'] | null {
 
 function getRequestedYear(request: NextRequest) {
   const yearParam = request.nextUrl.searchParams.get('year');
-  const year = yearParam ? Number(yearParam) : 2026;
+  const year = yearParam ? Number(yearParam) : new Date().getUTCFullYear();
 
   if (!isAvailableSeason(year)) {
     throw new Error(`year must be one of ${AVAILABLE_SEASONS.join(', ')}`);

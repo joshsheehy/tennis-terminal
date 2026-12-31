@@ -8,12 +8,14 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const notBefore = [FIRST_SEASONS.map((r) => r.slug), FIRST_SEASONS.map((r) => r.year)];
 
+  const thisYear = new Date().getUTCFullYear();
+
   const historical = await pool.query(
     `
     update tournament_editions te
     set status = 'held',
         updated_at = now()
-    where te.year in (2024, 2025)
+    where te.year >= 2024 and te.year < $3
       and te.status = 'not_held'
       and exists (
         select 1
@@ -27,7 +29,7 @@ export async function GET() {
         where t.id = te.tournament_id and t.slug = first.slug and te.year < first.year
       )
     `,
-    notBefore
+    [...notBefore, thisYear]
   );
 
   const current = await pool.query(
@@ -35,7 +37,7 @@ export async function GET() {
     update tournament_editions te
     set status = 'held',
         updated_at = now()
-    where te.year = 2026
+    where te.year = $3
       and te.status = 'not_held'
       and exists (
         select 1
@@ -49,7 +51,7 @@ export async function GET() {
         where t.id = te.tournament_id and t.slug = first.slug and te.year < first.year
       )
     `,
-    notBefore
+    [...notBefore, thisYear]
   );
 
   return NextResponse.json({

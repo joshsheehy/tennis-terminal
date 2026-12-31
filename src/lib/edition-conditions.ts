@@ -427,6 +427,50 @@ export function sheetNamesCity(rowText: string, city: string): boolean {
   return foldPlace(rowText).includes(foldPlace(city.replace(/\(.*\)|,.*$/g, '')));
 }
 
+const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+/** The start date a sheet prints near its top ("24 November - 30 November 2025", "8 - 15 May 2022"). */
+export function sheetStartDate(rowText: string): Date | null {
+  for (const line of rowText.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 25)) {
+    const two = line.match(/(\d{1,2})\s+([A-Za-z]+)\s*[\u2014\u2013-]\s*\d{1,2}\s+([A-Za-z]+)\s+(20\d\d)/);
+    if (two) {
+      const from = MONTH_NAMES.indexOf(two[2].toLowerCase());
+      const to = MONTH_NAMES.indexOf(two[3].toLowerCase());
+      if (from >= 0 && to >= 0) return new Date(Date.UTC(Number(two[4]) - (from > to ? 1 : 0), from, Number(two[1])));
+    }
+    const one = line.match(/(\d{1,2})\s*[\u2014\u2013-]\s*\d{1,2}\s+([A-Za-z]+)\s+(20\d\d)/);
+    if (one) {
+      const month = MONTH_NAMES.indexOf(one[2].toLowerCase());
+      if (month >= 0) return new Date(Date.UTC(Number(one[3]), month, Number(one[1])));
+    }
+  }
+  return null;
+}
+
+/** A season's editions whose latest archived sheet prints a start more than a week from theirs. */
+export async function sheetsForAnotherWeek(year: number): Promise<{ checked: number; undated: number; wrong: string[] }> {
+  await ensureSheetArchive();
+  const result = await pool.query<{ id: string; label: string; start: string; row_text: string }>(
+    `select distinct on (te.id) te.id, te.start_date::text || ' ' || t.name as label, te.start_date::text as start, ds.row_text
+     from detail_sheet_snapshots ds
+     join tournament_editions te on te.id = ds.edition_id
+     join tournaments t on t.id = te.tournament_id
+     where te.year = $1 and te.status = 'held'
+     order by te.id, ds.fetched_at desc`,
+    [year]
+  );
+  let undated = 0;
+  const wrong: string[] = [];
+  for (const row of result.rows) {
+    const printed = sheetStartDate(row.row_text);
+    if (!printed) undated += 1;
+    else if (Math.abs(printed.getTime() - Date.parse(`${row.start}T00:00:00Z`)) > 7 * 86_400_000) {
+      wrong.push(`${row.label}: sheet says ${printed.toISOString().slice(0, 10)} [${row.id}]`);
+    }
+  }
+  return { checked: result.rows.length, undated, wrong };
+}
+
 /** A season's editions whose latest archived sheet never names their city. */
 export async function sheetsNamingAnotherCity(year: number): Promise<string[]> {
   await ensureSheetArchive();
